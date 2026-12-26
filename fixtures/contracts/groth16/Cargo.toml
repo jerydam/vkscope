@@ -1,0 +1,25 @@
+[package]
+name = "fixture-groth16"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Curve: BN254 unless `bls` is set. Key location: exactly one of the next four.
+bls = []
+instance = []
+registry = []
+embedded = []
+argument = []
+# Adds an admin who can replace the key and upgrade the code.
+admin = []
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

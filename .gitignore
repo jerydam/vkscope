@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.next/
+.cache/
+.tools/
+private/
+.env
+.env.*
+!.env.example
+*.log
+target/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+test_snapshots/

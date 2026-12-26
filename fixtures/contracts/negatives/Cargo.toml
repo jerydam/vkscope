@@ -1,0 +1,18 @@
+[package]
+name = "fixture-negatives"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+bls-signature = []
+drand = []
+poseidon = []
+token = []
+
+[dependencies]
+soroban-sdk = { workspace = true, features = ["hazmat-crypto"] }

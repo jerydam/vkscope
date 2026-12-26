@@ -1,0 +1,11 @@
+dist
+.next
+.cache
+.tools
+private
+pnpm-lock.yaml
+fixtures
+*.generated.ts
+known-setups.ts
+target
+coverage
