@@ -1,0 +1,10 @@
+{
+  "name": "snarkjs-separate-program",
+  "private": true,
+  "license": "GPL-3.0",
+  "description": "Pins the GPL-3.0 tools that run as separate programs. Not part of the MIT workspace.",
+  "dependencies": {
+    "circomlib": "2.0.5",
+    "snarkjs": "0.8.1"
+  }
+}

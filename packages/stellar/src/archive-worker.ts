@@ -2,7 +2,15 @@ import { parentPort } from 'node:worker_threads';
 import { createHash } from 'node:crypto';
 import { existsSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { bucketRecords, ENTRY, mayMatter, readPrefix, SCV_INSTANCE, skipScVal } from './bucket-scan.js';
+import {
+  bucketRecords,
+  ENTRY,
+  mayMatter,
+  readPrefix,
+  SCV_EXECUTABLE_TAG,
+  SCV_INSTANCE,
+  skipScVal,
+} from './bucket-scan.js';
 import type { BucketResult, ScanJob } from './archive.js';
 
 /** ScAddress type of a contract, and the durability value of persistent entries. */
@@ -16,7 +24,15 @@ function bodyEnd(rec: Buffer): number {
 }
 
 async function scan(job: ScanJob): Promise<BucketResult> {
-  const out: BucketResult = { code: [], instances: [], data: [], others: new Uint8Array(), ttl: [], records: 0 };
+  const out: BucketResult = {
+    code: [],
+    instances: [],
+    tags: [],
+    data: [],
+    others: new Uint8Array(),
+    ttl: [],
+    records: 0,
+  };
   const others: Buffer[] = [];
   const contracts = job.contracts && new Set(job.contracts);
   const ttlKeys = job.ttlKeys && new Set(job.ttlKeys);
@@ -51,6 +67,11 @@ async function scan(job: ScanJob): Promise<BucketResult> {
           const id = rec.toString('hex', at + 4, at + 36);
           // After the key come 4 bytes of durability, then the value.
           out.instances.push([id, p.dead ? '' : rec.toString('base64', at + 44, bodyEnd(rec)), p.lastModified]);
+        } else if (job.instances && rec.readUInt32BE(at + 36) === SCV_EXECUTABLE_TAG) {
+          const keyEnd = skipScVal(rec, at + 36);
+          // Owner contract and tag, then 4 bytes of durability, then the code hash as an ScVal.
+          const id = rec.toString('hex', at + 4, keyEnd);
+          out.tags.push([id, p.dead ? '' : rec.toString('base64', keyEnd + 4, bodyEnd(rec))]);
         } else if (!instance && contracts?.has(rec.toString('hex', at + 4, at + 36))) {
           const end = p.dead ? rec.length : bodyEnd(rec);
           const keyEnd = skipScVal(rec, at + 36);

@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "vkscope manifest",
+  "description": "Says which circuit, compiler and setup files produced the key of a deployed verifier.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "contract", "network", "repository", "commit", "system", "circuit", "compiler"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    },
+    "contract": {
+      "type": "string",
+      "pattern": "^C[A-Z2-7]{55}$",
+      "description": "Contract ID of the verifier."
+    },
+    "network": {
+      "enum": ["mainnet", "testnet"]
+    },
+    "keyHash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Which key this circuit belongs to, when the contract holds several. See docs/VK-HASH.md."
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "Full commit hash."
+    },
+    "system": {
+      "enum": ["groth16", "ultrahonk", "risc0"]
+    },
+    "curve": {
+      "enum": ["bn254", "bls12-381"],
+      "default": "bn254"
+    },
+    "circuit": {
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "^(?!-)[A-Za-z0-9_@-][A-Za-z0-9_.@-]*(/[A-Za-z0-9_@-][A-Za-z0-9_.@-]*)*$",
+      "description": "Circom: the main .circom file. Noir: the folder with Nargo.toml. RISC Zero: the guest folder."
+    },
+    "compiler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": {
+          "enum": ["circom", "nargo", "risc0"]
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z0-9.]+)?$"
+        },
+        "optimization": {
+          "enum": ["O0", "O1", "O2"],
+          "description": "Circom only. Leave out to use its default."
+        },
+        "backend": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[a-z0-9.]+)?$",
+          "description": "Noir only: the Barretenberg (bb) version."
+        }
+      }
+    },
+    "libraries": {
+      "type": "array",
+      "maxItems": 4,
+      "description": "Circom libraries to supply. Package installs are never run.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "version"],
+        "properties": {
+          "name": {
+            "enum": ["circomlib"]
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 20
+          }
+        }
+      }
+    },
+    "provingKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "sha256"],
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^https://",
+          "maxLength": 2000
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "description": "The final .zkey (Groth16)."
+    },
+    "ptau": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "sha256"],
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^https://",
+          "maxLength": 2000
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "description": "The phase 2 ready .ptau the setup used (Groth16)."
+    },
+    "transcript": {
+      "type": "string",
+      "pattern": "^https://",
+      "maxLength": 2000,
+      "description": "Page about the ceremony."
+    },
+    "imageId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "RISC Zero image ID."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "system": {
+            "const": "groth16"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "compiler": {
+            "properties": {
+              "name": {
+                "const": "circom"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "system": {
+            "const": "ultrahonk"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "curve": {
+            "const": "bn254"
+          },
+          "compiler": {
+            "properties": {
+              "name": {
+                "const": "nargo"
+              }
+            },
+            "required": ["backend"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "system": {
+            "const": "risc0"
+          }
+        }
+      },
+      "then": {
+        "required": ["imageId"],
+        "properties": {
+          "curve": {
+            "const": "bn254"
+          },
+          "compiler": {
+            "properties": {
+              "name": {
+                "const": "risc0"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

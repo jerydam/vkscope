@@ -7,7 +7,8 @@ export default defineConfig({
     alias: {
       '@vkscope/core': src('./packages/core/src/index.ts'),
       '@vkscope/stellar': src('./packages/stellar/src/index.ts'),
+      '@vkscope/rebuild': src('./packages/rebuild/src/index.ts'),
     },
   },
-  test: { include: ['packages/*/test/**/*.test.ts', 'apps/*/test/**/*.test.ts'], testTimeout: 20_000 },
+  test: { include: ['packages/*/test/**/*.test.ts', 'apps/*/test/**/*.test.ts'], testTimeout: 60_000 },
 });

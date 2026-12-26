@@ -12,6 +12,7 @@
   ],
   "dependencies": {
     "@vkscope/core": "workspace:*",
-    "@vkscope/stellar": "workspace:*"
+    "@vkscope/stellar": "workspace:*",
+    "@vkscope/rebuild": "workspace:*"
   }
 }

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   analyseWasm,
   BinFileError,
+  CURVES,
   decodePoint,
   extractFromData,
   fromPackedBytes,
@@ -89,6 +90,28 @@ describe('parsers reject bad input with a known error', () => {
       }),
       { numRuns: 200 },
     );
+  });
+  it('points made of zero, small and boundary coordinates never throw', () => {
+    for (const [curve, size] of [
+      ['bn254', 32],
+      ['bls12-381', 48],
+    ] as const) {
+      const p = CURVES[curve].p;
+      const coordinate = fc
+        .constantFrom(0n, 1n, 2n, 3n, p - 1n, p, p + 1n)
+        .map((n) => Buffer.from(n.toString(16).padStart(size * 2, '0'), 'hex'));
+      for (const [group, count] of [
+        ['g1', 2],
+        ['g2', 4],
+      ] as const) {
+        fc.assert(
+          fc.property(fc.array(coordinate, { minLength: count, maxLength: count }), (c) => {
+            decodePoint(curve, group, Uint8Array.from(Buffer.concat(c)));
+          }),
+          { numRuns: 300 },
+        );
+      }
+    }
   });
   it('declared sizes cannot force large allocations', () => {
     const huge = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 2, 5, 0xff, 0xff, 0xff, 0xff, 0x0f];

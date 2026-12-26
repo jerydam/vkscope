@@ -37,6 +37,7 @@ export async function* bucketRecords(path: string, expectedHash: string): AsyncG
 
 export const ENTRY = { contractData: 6, contractCode: 7, ttl: 9 } as const;
 export const SCV_INSTANCE = 20;
+export const SCV_EXECUTABLE_TAG = 22;
 
 export interface RawRecord {
   dead: boolean;
@@ -70,6 +71,7 @@ export function skipScVal(b: Buffer, at: number, depth = 0): number {
     case 13: // bytes, string, symbol
     case 14:
     case 15:
+    case SCV_EXECUTABLE_TAG:
       return o + 4 + ((b.readUInt32BE(o) + 3) & ~3);
     case 16: // vec, map
     case 17: {
@@ -84,8 +86,10 @@ export function skipScVal(b: Buffer, at: number, depth = 0): number {
     }
     case 18: // address: account, contract, muxed account, claimable balance, liquidity pool
       return o + ([40, 36, 44, 40, 36][b.readUInt32BE(o)] ?? NaN);
-    case 20: // contract instance key
+    case SCV_INSTANCE:
       return o;
+    case 21: // nonce key
+      return o + 8;
     default:
       return -1;
   }

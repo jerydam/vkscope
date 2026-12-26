@@ -32,8 +32,10 @@ export interface Census {
     assetContracts: number;
     /** CAP-85 contracts, whose code is chosen by another contract. */
     referencedCode: number;
-    /** Contracts whose code is in neither bucket list. */
+    /** Contracts whose code, or the reference to it, is in neither bucket list. */
     codeMissing: number;
+    /** Candidates that could not be analysed. They are missing from `rows`. */
+    contractsFailed: { contract: string; reason: string }[];
   };
   rows: CensusRow[];
   /** Candidate code that no contract uses. */
@@ -60,7 +62,8 @@ async function classifyAll(dir: string, hashes: string[], workers: number) {
 async function readContracts(dir: string, codeDir: string, passphrase: string, workers: number) {
   const { state, live, hot } = await scanArchive(dir, { codeDir, instances: true }, workers);
   if (state.networkPassphrase !== passphrase) throw new Error('the archive is for a different network');
-  const lists = <K extends 'code' | 'instances'>(k: K) => [live.map((b) => b[k]), hot.map((b) => b[k])] as const;
+  const lists = <K extends 'code' | 'instances' | 'tags'>(k: K) =>
+    [live.map((b) => b[k]), hot.map((b) => b[k])] as const;
   return {
     ledger: state.currentLedger,
     records: [...live, ...hot].reduce((n, b) => n + b.records, 0),
@@ -69,12 +72,31 @@ async function readContracts(dir: string, codeDir: string, passphrase: string, w
       (c) => c[0],
       (c) => c[2],
     ),
+    tags: newest(
+      ...lists('tags'),
+      (c) => c[0],
+      (c) => c[1] === '',
+    ),
     instances: newest(
       ...lists('instances'),
       (c) => c[0],
       (c) => c[1] === '',
     ),
   };
+}
+
+/** Follows a CAP-85 reference to the code hash its owner has stored. */
+function resolveTag(
+  tags: Map<string, { value: [string, string] }>,
+  owner: string,
+  tag: Parameters<typeof xdr.ScVal.scvExecutableTag>[0],
+): string | null {
+  if (!StrKey.isValidContract(owner)) return null;
+  const id = toHex(StrKey.decodeContract(owner)) + toHex(xdr.ScVal.scvExecutableTag(tag).toXdr());
+  const found = tags.get(id);
+  if (!found) return null;
+  const v = xdr.ScVal.fromXdr(found.value[1], 'base64');
+  return v.type === 'scvBytes' && v.bytes.value.length === 32 ? toHex(v.bytes.value) : null;
 }
 
 function parseInstance(id: string, value: string): xdr.ScContractInstance {
@@ -92,7 +114,7 @@ export async function runCensus(
 ): Promise<Census> {
   const { workers = 4, log = () => undefined } = options;
   const codeDir = join(dir, 'code');
-  const { ledger, records, code, instances } = await readContracts(dir, codeDir, passphrase, workers);
+  const { ledger, records, code, instances, tags } = await readContracts(dir, codeDir, passphrase, workers);
   const contracts = instances.size;
   log(`ledger ${ledger}: ${code.size} code entries, ${instances.size} contracts`);
 
@@ -106,6 +128,7 @@ export async function runCensus(
   const candidates: {
     id: string;
     hash: string;
+    codeOwner: { contract: string; tag: string } | null;
     /** Kept encoded, because decoded storage takes far more memory. */
     instance: string;
     modified: number;
@@ -113,15 +136,23 @@ export async function runCensus(
   }[] = [];
   for (const [id, { value, evicted }] of instances) {
     const e = parseInstance(id, value[1]).executable;
-    if (e.type === 'contractExecutableStellarAsset') assetContracts++;
-    else if (e.type !== 'contractExecutableWasm') referencedCode++;
+    if (e.type === 'contractExecutableStellarAsset') {
+      assetContracts++;
+      continue;
+    }
+    let hash: string | null;
+    let codeOwner: { contract: string; tag: string } | null = null;
+    if (e.type === 'contractExecutableWasm') hash = toHex(e.wasmHash.value);
     else {
-      const hash = toHex(e.wasmHash.value);
-      if (!code.has(hash)) codeMissing++;
-      else if (kinds.has(hash)) {
-        used.add(hash);
-        candidates.push({ id, hash, instance: value[1], modified: value[2], evicted });
-      }
+      referencedCode++;
+      const { executableOwner, tag } = e.externalRef;
+      codeOwner = { contract: addressString(executableOwner), tag: tag.toString() };
+      hash = resolveTag(tags, codeOwner.contract, tag);
+    }
+    if (!hash || !code.has(hash)) codeMissing++;
+    else if (kinds.has(hash)) {
+      used.add(hash);
+      candidates.push({ id, hash, codeOwner, instance: value[1], modified: value[2], evicted });
     }
   }
 
@@ -150,13 +181,21 @@ export async function runCensus(
   };
   const known = new Set(candidates.map((c) => StrKey.encodeContract(fromHex(c.id))));
   const expired = (key: string) => (ttl.get(ttlOf.get(key)!) ?? 0) < ledger;
-  const rows = candidates.map((c): CensusRow => {
+  const toRow = (c: (typeof candidates)[number]): CensusRow => {
     const contract = StrKey.encodeContract(fromHex(c.id));
     const storage = parseInstance(c.id, c.instance).storage ?? [];
     const entries = persistent.get(c.id) ?? [];
     const report = buildReport(
       network,
-      { contract, ledger, wasm: new Uint8Array(), wasmHash: c.hash, codeOwner: null, storage, persistent: entries },
+      {
+        contract,
+        ledger,
+        wasm: new Uint8Array(),
+        wasmHash: c.hash,
+        codeOwner: c.codeOwner,
+        storage,
+        persistent: entries,
+      },
       analysis(c.hash),
     );
     const links = new Set<string>();
@@ -168,7 +207,17 @@ export async function runCensus(
       lastModified: c.modified,
       storedLinks: [...links].filter((l) => known.has(l)).sort(),
     };
-  });
+  };
+  const rows: CensusRow[] = [];
+  const contractsFailed: Census['coverage']['contractsFailed'] = [];
+  for (const c of candidates) {
+    try {
+      rows.push(toRow(c));
+    } catch (e) {
+      // One contract must not stop a census, but a failure is never dropped silently.
+      contractsFailed.push({ contract: StrKey.encodeContract(fromHex(c.id)), reason: String(e) });
+    }
+  }
   return {
     network,
     ledger,
@@ -181,6 +230,7 @@ export async function runCensus(
       assetContracts,
       referencedCode,
       codeMissing,
+      contractsFailed,
     },
     rows: rows.sort((a, b) => b.lastModified - a.lastModified),
     unusedHashes: [...kinds]

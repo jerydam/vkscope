@@ -25,7 +25,7 @@ export type CheckId = keyof typeof CHECKS;
 /** How sure we are of the statement. `not-applicable` means the question does not arise. */
 export type Status = 'proven' | 'claimed' | 'unknown' | 'not-applicable';
 /** What a proven or claimed statement means for a user. Never set for an unknown. */
-export type Finding = 'expected' | 'notice' | 'critical';
+export type Finding = 'expected' | 'notice' | 'mismatch' | 'critical';
 
 export interface CheckResult {
   id: CheckId;
@@ -277,7 +277,7 @@ function controlChecks(s: Subject): CheckResult[] {
       id: 'VKS007',
       status: 'proven',
       finding: 'notice',
-      summary: `Another contract decides which code runs here. ${s.codeOwner.contract} can change it at any time.`,
+      summary: `Another contract decides which code runs here. ${s.codeOwner.contract} may be able to change it. We did not check how.`,
       evidence: [
         { label: 'Code owner', value: s.codeOwner.contract },
         { label: 'Tag', value: s.codeOwner.tag },

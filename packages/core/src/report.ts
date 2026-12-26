@@ -50,7 +50,12 @@ const MARK: Record<string, string> = {
   unknown: 'UNKNOWN',
   'not-applicable': 'N/A',
 };
-const FINDING: Record<string, string> = { critical: ' (critical)', notice: ' (notice)', expected: '' };
+const FINDING: Record<string, string> = {
+  critical: ' (critical)',
+  mismatch: ' (does not match)',
+  notice: ' (notice)',
+  expected: '',
+};
 
 export function toMarkdown(r: Report): string {
   const lines = [
@@ -93,6 +98,6 @@ export function toText(r: Report): string {
 
 /** 0 nothing wrong found, 1 a proven failure, 3 inconclusive. Tool failure (2) is raised by the caller. */
 export function exitCode(r: Report): 0 | 1 | 3 {
-  if (hasCritical(r)) return 1;
+  if (r.checks.some((c) => c.finding === 'critical' || c.finding === 'mismatch')) return 1;
   return r.checks.some((c) => c.status === 'unknown') ? 3 : 0;
 }

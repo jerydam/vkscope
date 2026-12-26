@@ -17,6 +17,7 @@ const scval: fc.Arbitrary<xdr.ScVal> = fc.letrec<{ v: xdr.ScVal }>((tie) => ({
     { maxDepth: 3 },
     fc.boolean().map((b) => xdr.ScVal.scvBool(b)),
     fc.constant(xdr.ScVal.scvVoid()),
+    fc.stringMatching(/^[a-z]{0,20}$/).map((s) => xdr.ScVal.scvExecutableTag(s)),
     fc.nat().map((n) => xdr.ScVal.scvU32(n)),
     fc.bigInt(0n, 2n ** 64n - 1n).map((n) => xdr.ScVal.scvU64(n)),
     fc.uint8Array({ maxLength: 130 }).map((b) => xdr.ScVal.scvBytes(b)),
@@ -73,7 +74,7 @@ describe('newest', () => {
 describe('newestData', () => {
   const id = (c: string) => c.repeat(64);
   const bucket = (data: [string, string][], others: string[] = []): BucketResult => ({
-    code: [], instances: [], ttl: [], records: 0, data, others: Uint8Array.from(Buffer.from(others.join(''), 'hex')),
+    code: [], instances: [], tags: [], ttl: [], records: 0, data, others: Uint8Array.from(Buffer.from(others.join(''), 'hex')),
   }); // prettier-ignore
   it('lets a newer removal or replacement hide an older value', () => {
     expect(newestData([bucket([], [id('a')]), bucket([[id('a'), 'old'], [id('b'), 'kept']])], [])).toEqual(['kept']); // prettier-ignore

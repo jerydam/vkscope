@@ -26,6 +26,8 @@ export interface BucketResult {
   code: [string, number, boolean][];
   /** contract ID, base64 ScVal (empty when removed), last modified ledger */
   instances: [string, string, number][];
+  /** CAP-85 code tags: hex of owner contract and tag, base64 ScVal of the code hash (empty when removed) */
+  tags: [string, string][];
   /** entry ID, base64 ContractDataEntry after its ext. Only entries that may hold a point or a contract address. */
   data: [string, string][];
   /** 32-byte IDs of every other data record seen, including removals. */

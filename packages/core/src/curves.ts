@@ -1,6 +1,6 @@
 import { bls12_381 } from '@noble/curves/bls12-381.js';
 import { bn254 } from '@noble/curves/bn254.js';
-import { bigIntToBytes, bytesToBigInt, concat, isZero } from './bytes.js';
+import { bigIntToBytes, bytesToBigInt, concat, isZero, toHex } from './bytes.js';
 
 export type CurveName = 'bn254' | 'bls12-381';
 export type Group = 'g1' | 'g2';
@@ -34,8 +34,23 @@ export type PointProblem = 'length' | 'encoding' | 'not-on-curve' | 'not-in-subg
 export type PointResult =
   { ok: true; infinity: boolean; group: Group; point: G1 | G2 } | { ok: false; problem: PointProblem };
 
+/** Results by curve, group and bytes. The same keys appear in thousands of contracts, and subgroup checks are slow. */
+const decoded = new Map<string, PointResult>();
+
 /** Decodes a point in the host encoding of CAP-0059 and CAP-0074, and checks curve and subgroup membership. */
 export function decodePoint(curve: CurveName, group: Group, bytes: Uint8Array): PointResult {
+  if (bytes.length !== pointLength(curve, group)) return { ok: false, problem: 'length' };
+  const id = `${curve} ${group} ${toHex(bytes)}`;
+  let result = decoded.get(id);
+  if (!result) {
+    result = decode(curve, group, bytes);
+    if (decoded.size >= 20_000) decoded.clear();
+    decoded.set(id, result);
+  }
+  return result;
+}
+
+function decode(curve: CurveName, group: Group, bytes: Uint8Array): PointResult {
   const c = CURVES[curve];
   if (bytes.length !== pointLength(curve, group)) return { ok: false, problem: 'length' };
   const P = group === 'g1' ? c.g1 : c.g2;
@@ -55,13 +70,17 @@ export function decodePoint(curve: CurveName, group: Group, bytes: Uint8Array): 
   const v: bigint[] = [];
   for (let i = 0; i < bytes.length; i += c.size) v.push(bytesToBigInt(bytes.subarray(i, i + c.size)));
   if (v.some((x) => x >= c.p)) return { ok: false, problem: 'encoding' };
+  if (!onCurve(curve, group, v)) return { ok: false, problem: 'not-on-curve' };
+  // A point with y = 0 has order 2, so it is outside the subgroup. The library refuses to build one.
+  if (v.slice(v.length / 2).every((x) => x === 0n)) return { ok: false, problem: 'not-in-subgroup' };
   // Fp2 is encoded c1 first.
   const point =
     group === 'g1'
       ? c.g1.fromAffine({ x: v[0]!, y: v[1]! })
       : c.g2.fromAffine({ x: { c0: v[1]!, c1: v[0]! }, y: { c0: v[3]!, c1: v[2]! } });
-  if (!onCurve(curve, group, v)) return { ok: false, problem: 'not-on-curve' };
-  if (!inSubgroup(point, c.r)) return { ok: false, problem: 'not-in-subgroup' };
+  // BN254 G1 has cofactor 1, so every point on the curve is in the subgroup.
+  const whole = curve === 'bn254' && group === 'g1';
+  if (!whole && !inSubgroup(point, c.r)) return { ok: false, problem: 'not-in-subgroup' };
   return { ok: true, infinity: false, group, point };
 }
 

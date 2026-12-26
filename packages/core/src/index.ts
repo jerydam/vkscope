@@ -11,3 +11,6 @@ export * from './report.js';
 export * from './snarkjs-files.js';
 export * from './spec.js';
 export * from './wasm.js';
+export * from './manifest.js';
+export * from './circuit.js';
+export * from './ptau-files.generated.js';

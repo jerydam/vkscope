@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "contract": "CBYK5HUBYYZ4X7ZK2DPDS3Y7VK2WD7QXM4V7UUJMSHFMFMRFBP7RW6RJ",
+  "network": "mainnet",
+  "repository": "https://github.com/Klorenn/LOOT",
+  "commit": "a58123874f907b64f2510a7ce33c5b182c2fb918",
+  "system": "groth16",
+  "curve": "bn254",
+  "circuit": "circuits/chest.circom",
+  "compiler": {
+    "name": "circom",
+    "version": "2.2.3"
+  },
+  "libraries": [
+    {
+      "name": "circomlib",
+      "version": "2.0.5"
+    }
+  ],
+  "provingKey": {
+    "url": "https://raw.githubusercontent.com/Klorenn/LOOT/a58123874f907b64f2510a7ce33c5b182c2fb918/circuits/ceremony/multiparty-2026-12/chest_final.zkey",
+    "sha256": "aae29cb3456d7bd8d723b752e31e978211e67b05383b1805dc9052e20f8b32a0"
+  },
+  "ptau": {
+    "url": "https://circom.info/powersOfTau28_hez_final_12.ptau",
+    "sha256": "dcf4ea473bf14b971ce5f7b7c1d6ce1c41a8ed042cdb75b65ca9178e3a3c7c17"
+  },
+  "transcript": "https://github.com/Klorenn/LOOT/tree/a58123874f907b64f2510a7ce33c5b182c2fb918/circuits/ceremony"
+}
