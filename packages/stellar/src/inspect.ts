@@ -17,6 +17,7 @@ import {
   type StoredAddress,
   type Subject,
   type WasmAnalysis,
+  cleanText,
 } from '@vkscope/core';
 import type { Network, StellarRpc } from './rpc.js';
 
@@ -68,7 +69,7 @@ export async function readContract(rpc: StellarRpc, contract: string): Promise<C
   } else {
     const ref = executable.externalRef;
     const owner = addressString(ref.executableOwner);
-    codeOwner = { contract: owner, tag: ref.tag.toString() };
+    codeOwner = { contract: owner, tag: cleanText(ref.tag.toString()) };
     const e = await rpc.getLedgerEntries([
       xdr.LedgerKey.contractData(
         new xdr.LedgerKeyContractData({

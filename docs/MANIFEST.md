@@ -34,7 +34,7 @@ vkscope verify <contract-id> --manifest vkscope.json
 
 ## A build that does not match
 
-The usual causes are a different compiler version, optimisation level or commit. Circom 2 changed its default optimisation, so set `optimization` if you used a flag. A mismatch is not evidence of wrongdoing.
+The usual causes are a different compiler version, optimisation level or commit. Circom's default changed from `O2` to `O1` in 2.2.0, so set `optimization` if you used another. A mismatch is not evidence of wrongdoing.
 
 Barretenberg here has setup points for circuits of up to 2^17 gates. Larger ones are reported as unknown.
 

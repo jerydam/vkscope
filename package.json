@@ -8,8 +8,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "tsc -b packages/core packages/stellar packages/rebuild packages/cli",
-    "typecheck": "tsc -b packages/core packages/stellar packages/rebuild packages/cli",
+    "build": "tsc -b packages/core packages/stellar packages/rebuild packages/db packages/notify packages/cli apps/indexer apps/verifier",
+    "typecheck": "tsc -b packages/core packages/stellar packages/rebuild packages/db packages/notify packages/cli apps/indexer apps/verifier",
     "test": "vitest run",
     "lint": "eslint .",
     "format": "prettier --write .",

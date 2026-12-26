@@ -19,3 +19,12 @@ export function concat(...parts: Uint8Array[]): Uint8Array {
 
 export const equalBytes = (a: Uint8Array, b: Uint8Array): boolean => Buffer.compare(a, b) === 0;
 export const isZero = (b: Uint8Array): boolean => b.every((x) => x === 0);
+
+/**
+ * Text chosen by a contract's author, made safe to print. Control, invisible and direction-changing characters,
+ * and backticks, become U+FFFD. They are replaced and not removed, so a disguised name never equals a real one.
+ */
+export const cleanText = (text: string, max = 300): string => {
+  const clean = text.replace(/[\p{C}\p{Zl}\p{Zp}`]/gu, '\ufffd');
+  return clean.length > max ? `${clean.slice(0, max)}…` : clean;
+};

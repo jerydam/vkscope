@@ -1,5 +1,5 @@
 import type { xdr } from '@stellar/stellar-sdk';
-import { bytesToBigInt, concat, equalBytes, toHex } from './bytes.js';
+import { bytesToBigInt, cleanText, concat, equalBytes, toHex } from './bytes.js';
 import { CURVES, decodePoint, generator, onCurve, pointLength, type CurveName } from './curves.js';
 import {
   HONK_LENGTHS,
@@ -59,9 +59,9 @@ export function roleOf(name: string): Role | null {
 export function describeKey(v: xdr.ScVal): string {
   switch (v.type) {
     case 'scvSymbol':
-      return v.sym.toString();
+      return cleanText(v.sym.toString());
     case 'scvString':
-      return JSON.stringify(v.str.toString());
+      return JSON.stringify(cleanText(v.str.toString(), 80));
     case 'scvVec':
       return `[${(v.vec ?? []).map(describeKey).join(', ')}]`;
     case 'scvBytes':

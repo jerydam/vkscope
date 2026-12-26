@@ -2,7 +2,16 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { StrKey, xdr } from '@stellar/stellar-sdk';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { analyseWasm, fromHex, hasCritical, publicReport, toHex, type Report, type WasmAnalysis } from '@vkscope/core';
+import {
+  analyseWasm,
+  cleanText,
+  fromHex,
+  hasCritical,
+  publicReport,
+  toHex,
+  type Report,
+  type WasmAnalysis,
+} from '@vkscope/core';
 import { newest, newestData, scanArchive } from './archive.js';
 import { addressString, buildReport, codeKey, instanceKey } from './inspect.js';
 import { runPool } from './pool.js';
@@ -146,7 +155,7 @@ export async function runCensus(
     else {
       referencedCode++;
       const { executableOwner, tag } = e.externalRef;
-      codeOwner = { contract: addressString(executableOwner), tag: tag.toString() };
+      codeOwner = { contract: addressString(executableOwner), tag: cleanText(tag.toString()) };
       hash = resolveTag(tags, codeOwner.contract, tag);
     }
     if (!hash || !code.has(hash)) codeMissing++;

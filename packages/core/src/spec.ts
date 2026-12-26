@@ -1,6 +1,6 @@
 import { xdr } from '@stellar/stellar-sdk';
 import type { WasmModule } from './wasm.js';
-import { concat } from './bytes.js';
+import { cleanText, concat } from './bytes.js';
 
 export interface SpecFunction {
   name: string;
@@ -17,7 +17,7 @@ export interface ContractSpec {
 function typeName(t: xdr.ScSpecTypeDef): string {
   switch (t.type) {
     case 'scSpecTypeUdt':
-      return t.udt.name.toString();
+      return cleanText(t.udt.name.toString());
     case 'scSpecTypeVec':
       return `Vec<${typeName(t.vec.elementType)}>`;
     case 'scSpecTypeOption':
@@ -44,20 +44,20 @@ export function parseSpec(mod: WasmModule): ContractSpec | null {
     for (const e of xdr.decodeStream(xdr.ScSpecEntry, concat(...sections))) {
       if (e.type === 'scSpecEntryFunctionV0') {
         spec.functions.push({
-          name: e.functionV0.name.toString(),
-          inputs: e.functionV0.inputs.map((i) => ({ name: i.name.toString(), type: typeName(i.type) })),
+          name: cleanText(e.functionV0.name.toString()),
+          inputs: e.functionV0.inputs.map((i) => ({ name: cleanText(i.name.toString()), type: typeName(i.type) })),
           outputs: e.functionV0.outputs.map(typeName),
         });
       } else if (e.type === 'scSpecEntryUdtStructV0') {
         spec.structs.set(
-          e.udtStructV0.name.toString(),
-          e.udtStructV0.fields.map((f) => ({ name: f.name.toString(), type: typeName(f.type) })),
+          cleanText(e.udtStructV0.name.toString()),
+          e.udtStructV0.fields.map((f) => ({ name: cleanText(f.name.toString()), type: typeName(f.type) })),
         );
       } else if (e.type === 'scSpecEntryUdtUnionV0') {
         spec.unions.set(
-          e.udtUnionV0.name.toString(),
+          cleanText(e.udtUnionV0.name.toString()),
           e.udtUnionV0.cases.map((c) =>
-            (c.type === 'scSpecUdtUnionCaseVoidV0' ? c.voidCase : c.tupleCase).name.toString(),
+            cleanText((c.type === 'scSpecUdtUnionCaseVoidV0' ? c.voidCase : c.tupleCase).name.toString()),
           ),
         );
       }
@@ -75,7 +75,7 @@ export function parseMeta(mod: WasmModule): [string, string][] {
   try {
     return xdr
       .decodeStream(xdr.ScMetaEntry, concat(...sections))
-      .map((m) => [m.v0.key.toString(), m.v0.val.toString()]);
+      .map((m) => [cleanText(m.v0.key.toString()), cleanText(m.v0.val.toString())]);
   } catch {
     return [];
   }
