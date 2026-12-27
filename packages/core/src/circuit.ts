@@ -12,6 +12,8 @@ export interface RebuildResult {
   problem: { kind: 'unknown' | 'wrong-circuit' | 'bad-transcript'; reason: string } | null;
   /** Phase 2 contributions in the transcript, once snarkjs accepted it. */
   contributions: { name: string; beacon: boolean }[] | null;
+  /** Set when the key belongs to the circuit but its transcript could not be tied to it. Says why. */
+  transcriptProblem?: string;
   /** Name of the public phase 1 file with the same hash as the given .ptau. */
   ptauName: string | null;
   /** True when the source came from the repository, false for a local folder. */
@@ -86,8 +88,9 @@ export function applyRebuild(report: Report, r: RebuildResult): Report {
       finding: 'expected',
       keyHash: deployed.hash,
       summary: 'The published circuit gives exactly the key in the contract.',
-      basis:
-        m.system === 'groth16'
+      basis: r.transcriptProblem
+        ? 'We compiled the circuit and made a fresh proving key. The published one has the same circuit data, pairings confirm the parts that contributions change, and the key inside equals the deployed one.'
+        : m.system === 'groth16'
           ? 'We compiled the circuit. snarkjs confirmed that the proving key belongs to it, and the key inside equals the deployed one.'
           : 'We compiled the circuit, derived its key, and compared it byte for byte with the deployed one.',
     });
@@ -127,6 +130,17 @@ export function applyRebuild(report: Report, r: RebuildResult): Report {
             },
           ],
           basis: 'snarkjs checked the transcript in the `.zkey` against the compiled circuit and the `.ptau` file.',
+        }),
+      );
+    } else if (r.transcriptProblem) {
+      replaced.push(
+        result({
+          id: 'VKS004',
+          status: 'unknown',
+          finding: null,
+          ...(deployed ? { keyHash: deployed.hash } : {}),
+          summary: r.transcriptProblem,
+          basis: 'We draw no conclusion about contributions from a transcript we cannot tie to the circuit.',
         }),
       );
     } else if (r.problem?.kind === 'bad-transcript') {

@@ -11,6 +11,7 @@ import {
   parseManifest,
   parseUltraHonk,
   readZkey,
+  sameSetup,
   type CurveName,
   type Manifest,
   type Report,
@@ -71,8 +72,41 @@ const outcome = (r: Report, id: string) => {
   return c && [c.status, c.finding];
 };
 
+/** Where a section of a .zkey starts. */
+function sectionAt(b: Uint8Array, id: number): number {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  for (let at = 12; ; at += 12 + Number(v.getBigUint64(at + 4, true))) if (v.getUint32(at, true) === id) return at + 12;
+}
+
 describe.each<CurveName>(['bn254', 'bls12-381'])('Circom on %s', (curve) => {
   const zkey = (n: number) => join(fixtures, `keys/${curve}/c${n}.zkey`);
+
+  it('recognises the same setup after contributions, and any changed section', () => {
+    const fresh = read(zkey(0));
+    for (const n of [0, 1, 2, 3]) expect(sameSetup(read(zkey(n)), fresh)).toBe(true);
+    const point = curve === 'bn254' ? 64 : 96;
+    for (const id of [3, 5, 6, 8, 9]) {
+      const changed = read(zkey(1));
+      const at = sectionAt(changed, id);
+      // Still a valid point, but the wrong one: alpha from the header.
+      const alpha = sectionAt(changed, 2) + 4 + point / 2 + 4 + 32 + 12;
+      changed.copyWithin(at, alpha, alpha + point);
+      expect(sameSetup(changed, fresh), `section ${id}`).toBe(false);
+    }
+  });
+
+  it('does not call a circuit wrong when only the stored circuit hash differs', async () => {
+    const file = join(work, `${curve}-hash.zkey`);
+    const changed = read(zkey(0));
+    changed[sectionAt(changed, 10)]! ^= 1;
+    writeFileSync(file, changed);
+    const r = await groth(curve, file);
+    expect(r.steps.at(-2)!.log).toContain('Circuit does not match');
+    expect(r).toMatchObject({ keyHash: key(curve, 0), problem: null, contributions: null });
+    const report = applyRebuild(deployed(key(curve, 0)), r);
+    expect(outcome(report, 'VKS005')).toEqual(['proven', 'expected']);
+    expect(outcome(report, 'VKS004')).toEqual(['unknown', null]);
+  });
 
   it('matches the right circuit, with several contributions', async () => {
     const r = await groth(curve, zkey(3));

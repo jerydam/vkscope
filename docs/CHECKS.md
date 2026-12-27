@@ -40,6 +40,8 @@ This does not check the other powers. That needs the `.zkey` (VKS004).
 
 Needs a published `.zkey`, which snarkjs checks against the circuit and the `.ptau`. The number of contributions is what the transcript shows. It cannot prove that contributors were different people, or that anyone deleted their secret.
 
+A `.zkey` also stores a hash of its circuit. If snarkjs only objects to that hash, we do not call the circuit wrong. We make a fresh proving key and compare: the parts that depend on the circuit must be equal byte for byte, and pairings over random combinations check the two parts that contributions divide by `delta`. If all agree, the key belongs to the circuit (VKS005), and the transcript stays unknown.
+
 ## VKS009: unused public inputs
 
 If `ic[i]` is the point at infinity, `xᵢ · ic[i]` is infinity for every `xᵢ`, so `L` does not depend on that input. Someone can change it and the proof stays valid. This happens when a circuit declares a public input and never uses it. If `ic[0]` alone is infinity, no input is ignored.

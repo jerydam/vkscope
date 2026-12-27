@@ -3,8 +3,12 @@
  * GPL code is used here. These readers extract facts. Checking a transcript is left to snarkjs itself,
  * run as a separate program.
  */
+import { randomBytes } from 'node:crypto';
+import { pippenger } from '@noble/curves/abstract/curve.js';
+import { bls12_381 } from '@noble/curves/bls12-381.js';
+import { bn254 } from '@noble/curves/bn254.js';
 import { bigIntToBytes, bytesToBigInt, concat } from './bytes.js';
-import { CURVES, type CurveName } from './curves.js';
+import { CURVES, decodePoint, type CurveName } from './curves.js';
 import type { Groth16Key } from './keys.js';
 
 export class BinFileError extends Error {
@@ -189,4 +193,70 @@ export function readR1cs(b: Uint8Array): R1csInfo {
   h.u32();
   h.take(8);
   return { curve, constraints: h.u32(), publicInputs: outputs + inputs };
+}
+
+/** Above this many points the comparison would take too long in this process. */
+const MAX_SETUP_POINTS = 1 << 20;
+
+/**
+ * Tells whether a proving key was made for the same circuit and phase 1 file as a fresh key that has no contributions.
+ * Contributions change only delta and the two sections divided by it. Everything else must be equal byte for byte.
+ * Those two sections are checked with pairings over random combinations, so a wrong point passes with a chance of
+ * about 2^-128. Returns null when the key is too large to check.
+ */
+export function sameSetup(published: Uint8Array, fresh: Uint8Array): boolean | null {
+  const files = [published, fresh].map((b) => ({ b, s: sections(b, 'zkey'), key: readZkey(b).key })) as [Side, Side];
+  const [a, f] = files;
+  const { curve } = a.key;
+  if (curve !== f.key.curve) return false;
+  const bytes = ({ b, s }: Side, id: number) => {
+    const c = cursor(b, s, id);
+    return Buffer.from(c.take(c.end - c.pos));
+  };
+  for (const id of [3, 4, 5, 6, 7]) if (!bytes(a, id).equals(bytes(f, id))) return false;
+  for (const part of ['alpha', 'beta', 'gamma'] as const) {
+    if (!Buffer.from(a.key[part]).equals(Buffer.from(f.key[part]))) return false;
+  }
+  const { size, g1: G1 } = CURVES[curve];
+  const { pairing, fields } = curve === 'bn254' ? bn254 : bls12_381;
+  const lengths = [8, 9].map((id) => [bytes(a, id).length, bytes(f, id).length] as const);
+  if (lengths.some(([x, y]) => x !== y || x % (size * 2) !== 0)) return false;
+  if (lengths.some(([x]) => x / (size * 2) > MAX_SETUP_POINTS)) return null;
+
+  const [deltaA, deltaF] = [a, f].map(({ key }) => decodePoint(curve, 'g2', key.delta));
+  if (!deltaA?.ok || !deltaF?.ok || deltaA.infinity || deltaF.infinity) return false;
+  for (const id of [8, 9]) {
+    const count = bytes(a, id).length / (size * 2);
+    const random = Array.from({ length: count }, () => bytesToBigInt(randomBytes(16)) + 1n);
+    const sums = [a, f].map(({ b, s }) => {
+      const c = cursor(b, s, id);
+      const points: InstanceType<typeof G1>[] = [];
+      const scalars: bigint[] = [];
+      for (const k of random) {
+        const x = fromMontgomery(curve, c.little(size));
+        const y = fromMontgomery(curve, c.little(size));
+        if (x === 0n && y === 0n) continue;
+        const p = G1.fromAffine({ x, y });
+        p.assertValidity();
+        points.push(p);
+        scalars.push(k);
+      }
+      return points.length ? pippenger(G1, points, scalars) : G1.ZERO;
+    });
+    const [left, right] = sums as [InstanceType<typeof G1>, InstanceType<typeof G1>];
+    if (left.equals(G1.ZERO) || right.equals(G1.ZERO)) {
+      if (!left.equals(right)) return false;
+      continue;
+    }
+    // e(sum, delta) removes the division by delta, so both sides must be equal.
+    const one = pairing(left as never, deltaA.point as never);
+    const two = pairing(right as never, deltaF.point as never);
+    if (!fields.Fp12.eql(one, two)) return false;
+  }
+  return true;
+}
+interface Side {
+  b: Uint8Array;
+  s: Map<number, Section>;
+  key: Groth16Key;
 }

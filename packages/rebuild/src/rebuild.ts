@@ -10,6 +10,7 @@ import {
   parseUltraHonk,
   readR1cs,
   readZkey,
+  sameSetup,
   type Manifest,
   type RebuildResult,
 } from '@vkscope/core';
@@ -177,6 +178,26 @@ export async function rebuild(manifest: Manifest, options: RebuildOptions = {}):
     }
     const invalid = /INVALID(\(\d+\))?:\s*(.{1,120})/.exec(checked.log);
     if (!invalid) throw new Unknown('snarkjs stopped without a result. The log has the reason.');
+    // This message only means that a hash stored in the file differs. Compare the keys themselves before saying more.
+    if (invalid[2]!.includes('Circuit does not match')) {
+      const fresh = await sandboxed(
+        'Make a fresh proving key',
+        ['node', snarkjs, 'groth16', 'setup', '/in/circuit.r1cs', '/in/setup.ptau', '/out/fresh.zkey'],
+        { [r1cs]: '/in/circuit.r1cs', [ptauFile]: '/in/setup.ptau' },
+        { NO_COLOR: '1' },
+      );
+      if (fresh.code !== 0) throw new Unknown('A fresh proving key could not be made. The log has the reason.');
+      step('Compare proving keys');
+      const [published, made] = await Promise.all([zkeyFile, join(fresh.out, 'fresh.zkey')].map((f) => readFile(f)));
+      const same = sameSetup(new Uint8Array(published!), new Uint8Array(made!));
+      if (same === null) throw new Unknown('The proving key is too large to compare with a fresh one.');
+      if (same) {
+        result.keyHash = keyHash(zkey.key);
+        result.transcriptProblem =
+          'The proving key belongs to the circuit, but the circuit hash stored in its transcript is not the one we compute. So we cannot say how many people contributed.';
+        return result;
+      }
+    }
     result.problem = {
       kind: invalid[1] ? 'bad-transcript' : 'wrong-circuit',
       reason: `snarkjs says: ${invalid[2]!.trim()}.`,
