@@ -89,19 +89,19 @@ async function run(db: Db): Promise<void> {
 async function reviews(db: Db, action?: string, network?: string, contract?: string): Promise<void> {
   if (action === 'clear') {
     const r = await db.query<{ report: Report; source: string }>(
-      `update private.reviews set state = 'cleared', cleared_at = now() where network = $1 and contract_id = $2 and state = 'pending' returning report, source`,
+      `update vkscope_private.reviews set state = 'cleared', cleared_at = now() where network = $1 and contract_id = $2 and state = 'pending' returning report, source`,
       [network, contract],
     );
     if (r.rowCount === 0) throw new Error('nothing is waiting for that contract');
     for (const { report, source } of r.rows) {
-      if (source === 'rebuild') await db.query('update public.submissions set withheld = false where network = $1 and contract_id = $2', [network, contract]);
-      else await db.query('update public.contracts set report = $3, under_review = false where network = $1 and id = $2', [network, contract, JSON.stringify(publicReport(report, true))]);
+      if (source === 'rebuild') await db.query('update vkscope.submissions set withheld = false where network = $1 and contract_id = $2', [network, contract]);
+      else await db.query('update vkscope.contracts set report = $3, under_review = false where network = $1 and id = $2', [network, contract, JSON.stringify(publicReport(report, true))]);
     } // prettier-ignore
     log(`${contract} is public now`);
     return;
   }
   const { rows } = await db.query(
-    `select network, contract_id, source, created_at, report from private.reviews where state = 'pending' order by created_at`,
+    `select network, contract_id, source, created_at, report from vkscope_private.reviews where state = 'pending' order by created_at`,
   );
   console.log(JSON.stringify(rows, null, 2));
 }

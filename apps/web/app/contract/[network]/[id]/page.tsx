@@ -6,7 +6,7 @@ import { loadPublicReport } from '@vkscope/db';
 import { Check, ContractLink, Message } from '@/components/parts';
 import { CONTRACT, NETWORK } from '@/lib/api';
 import { callsFor, submissionsFor } from '@/lib/queries';
-import { db, siteUrl } from '@/lib/server';
+import { accounts, db, siteUrl } from '@/lib/server';
 import { date, isStale, isZk, kindName, number, SECTIONS, short, STALE_HOURS, summary } from '@/lib/text';
 
 type Props = { params: Promise<{ network: string; id: string }> };
@@ -69,7 +69,7 @@ export default async function Contract({ params }: Props) {
       <p>{summary(r, view.archival).join(' ')}</p>
       <p><strong>A matching key does not mean the circuit is free of bugs. An unknown is not a failure.</strong></p>
       <p className="soft small">
-        Read at ledger {number(r.ledger ?? 0)}, {date(view.checkedAt)}. <Link href={`/watches?network=${network}&contract=${id}`}>Watch for changes</Link>{' · '}
+        Read at ledger {number(r.ledger ?? 0)}, {date(view.checkedAt)}. {accounts() && <><Link href={`/watches?network=${network}&contract=${id}`}>Watch for changes</Link>{' · '}</>}
         <Link href={`/submit?network=${network}&contract=${id}`}>Submit its circuit</Link>{' · '}
         <Link href={`/corrections?network=${network}&contract=${id}`}>Report a mistake</Link>
       </p>

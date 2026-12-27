@@ -41,7 +41,7 @@ export async function runAlerts(db: Db, options: AlertOptions): Promise<number> 
       const message = e instanceof Error ? e.message : String(e);
       const again = await fail(db, job, message, !(e instanceof ForbiddenTargetError));
       if (!again && job.kind === 'deliver') {
-        await db.query(`update public.deliveries set status = 'failed', detail = $2 where id = $1`, [
+        await db.query(`update vkscope.deliveries set status = 'failed', detail = $2 where id = $1`, [
           job.payload['deliveryId'],
           message,
         ]);
@@ -54,8 +54,8 @@ export async function runAlerts(db: Db, options: AlertOptions): Promise<number> 
 const fanOut = (db: Db, job: Job<Record<string, unknown>>) =>
   transaction(db, async (q) => {
     const { rows } = await q.query<{ id: number }>(
-      `insert into public.deliveries (watch_id, event_id)
-        select w.id, e.id from public.events e join public.watches w on w.network = e.network and w.contract_id = e.contract_id
+      `insert into vkscope.deliveries (watch_id, event_id)
+        select w.id, e.id from vkscope.events e join vkscope.watches w on w.network = e.network and w.contract_id = e.contract_id
           and w.created_at <= e.created_at where e.id = $1
         on conflict do nothing returning id`,
       [job.payload['eventId']],
@@ -67,7 +67,7 @@ const fanOut = (db: Db, job: Job<Record<string, unknown>>) =>
 async function deliver(db: Db, job: Job<Record<string, unknown>>, o: AlertOptions) {
   const { rows } = await db.query<ChangeEvent & { status: string; watch: string; channel: string; url: string; secret: string; to: string; delivery: number }>(
     `select ${EVENT}, d.id as delivery, d.status, w.id as watch, w.channel, w.url, w.secret, u.email as to
-      from public.deliveries d join public.events e on e.id = d.event_id join public.watches w on w.id = d.watch_id
+      from vkscope.deliveries d join vkscope.events e on e.id = d.event_id join vkscope.watches w on w.id = d.watch_id
       join auth.users u on u.id = w.user_id where d.id = $1`,
     [job.payload['deliveryId']],
   ); // prettier-ignore
@@ -97,7 +97,7 @@ async function deliver(db: Db, job: Job<Record<string, unknown>>, o: AlertOption
     };
     await postWebhook(d.url, d.secret, payload, { allowLocal: o.allowLocalWebhooks ?? false });
   }
-  await db.query(`update public.deliveries set status = 'sent', detail = null, sent_at = now() where id = $1`, [
+  await db.query(`update vkscope.deliveries set status = 'sent', detail = null, sent_at = now() where id = $1`, [
     d.delivery,
   ]);
 }
@@ -115,7 +115,7 @@ async function announceReview(job: Job<Record<string, unknown>>, o: AlertOptions
 async function announceCorrection(db: Db, job: Job<Record<string, unknown>>, o: AlertOptions) {
   if (!o.reviewEmail) throw new Error('REVIEW_EMAIL is not set');
   const { rows } = await db.query<{ network: string; contract_id: string; message: string; contact: string }>(
-    'select network, contract_id, message, contact from private.corrections where id = $1',
+    'select network, contract_id, message, contact from vkscope_private.corrections where id = $1',
     [job.payload['id']],
   );
   const c = rows[0];

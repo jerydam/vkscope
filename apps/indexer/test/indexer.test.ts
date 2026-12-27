@@ -70,11 +70,13 @@ const mail: Email[] = [];
 const options: AlertOptions = { site: 'https://vk.example', secret: 'app', email: async (m) => void mail.push(m), reviewEmail: 'me@example.org', allowLocalWebhooks: true }; // prettier-ignore
 const kinds = async () =>
   (
-    await db.query<{ kind: string }>('select kind from public.events where contract_id = $1 order by id', [contract])
+    await db.query<{ kind: string }>('select kind from vkscope.events where contract_id = $1 order by id', [contract])
   ).rows.map((r) => r.kind);
 
 beforeEach(async () => {
-  await db.query(`update public.contracts set kind = 'none'; delete from private.jobs; delete from auth.users`);
+  await db.query(
+    `update vkscope.contracts set kind = 'none'; delete from vkscope_private.jobs; delete from auth.users`,
+  );
   mail.length = 0;
   ledger = new Ledger();
   contract = StrKey.encodeContract(Buffer.alloc(32, ++n));
@@ -89,7 +91,7 @@ const watch = async (channel: 'email' | 'webhook', url: string | null = null) =>
   const u = await db.query<{ id: string }>(`insert into auth.users (email) values ($1) returning id`, [
     `${Math.random()}@example.org`,
   ]);
-  await db.query(`insert into public.watches (user_id, network, contract_id, channel, url, secret) values ($1, 'testnet', $2, $3, $4, $5)`, [u.rows[0]!.id, contract, channel, url, url && 'whsec']); // prettier-ignore
+  await db.query(`insert into vkscope.watches (user_id, network, contract_id, channel, url, secret) values ($1, 'testnet', $2, $3, $4, $5)`, [u.rows[0]!.id, contract, channel, url, url && 'whsec']); // prettier-ignore
 };
 
 describe('polling', () => {
@@ -109,7 +111,7 @@ describe('polling', () => {
     await pollContracts(db, ledger.rpc, 'testnet');
     expect(await kinds()).toEqual(['first-seen', 'key', 'code']);
     const { rows } = await db.query(
-      'select from_ledger, to_ledger from public.events where contract_id = $1 order by id desc limit 1',
+      'select from_ledger, to_ledger from vkscope.events where contract_id = $1 order by id desc limit 1',
       [contract],
     );
     expect(rows[0]).toEqual({ from_ledger: 1001, to_ledger: 1100 });
@@ -148,7 +150,7 @@ describe('alerts', () => {
     ledger.sequence += 100;
     await pollContracts(db, ledger.rpc, 'testnet');
   };
-  const retryNow = () => db.query(`update private.jobs set run_at = now() where status = 'queued'`);
+  const retryNow = () => db.query(`update vkscope_private.jobs set run_at = now() where status = 'queued'`);
 
   it('sends one email for each change to each watcher', async () => {
     await watch('email');
@@ -164,7 +166,7 @@ describe('alerts', () => {
     await watch('email');
     await change();
     await runAlerts(db, options);
-    await db.query(`update private.jobs set status = 'queued', run_at = now()`);
+    await db.query(`update vkscope_private.jobs set status = 'queued', run_at = now()`);
     await runAlerts(db, options);
     expect(mail).toHaveLength(2);
   });
@@ -196,7 +198,7 @@ describe('alerts', () => {
     await watch('webhook', 'https://169.254.169.254/latest');
     await change();
     await runAlerts(db, { ...options, allowLocalWebhooks: false });
-    const { rows } = await db.query('select status, detail from public.deliveries');
+    const { rows } = await db.query('select status, detail from vkscope.deliveries');
     expect(rows).toEqual(Array(2).fill({ status: 'failed', detail: 'The URL must point to a public server' }));
   });
   it('announces a private review without any detail', async () => {
@@ -234,12 +236,12 @@ it('counts observed calls once and continues where it stopped', async () => {
       source: 'census',
     }),
   );
-  await db.query(`insert into public.census_runs (network, ledger, coverage) values ('mainnet', 66192566, '{}')`);
+  await db.query(`insert into vkscope.census_runs (network, ledger, coverage) values ('mainnet', 66192566, '{}')`);
   const file = readFileSync(join(root, 'fixtures/ledgers/mainnet-66192567.xdr.zst'));
   const o = { latest: 66192567, fetch: (async () => new Response(new Uint8Array(file))) as typeof fetch };
   expect(await observeCalls(db, 'mainnet', o)).toEqual({ from: 66192567, to: 66192567, calls: 1 });
   expect((await observeCalls(db, 'mainnet', o))!.calls).toBe(0);
-  expect((await db.query('select verifier, calls from public.observed_calls')).rows).toEqual([
+  expect((await db.query('select verifier, calls from vkscope.observed_calls')).rows).toEqual([
     { verifier: usdc, calls: 1 },
   ]);
 });

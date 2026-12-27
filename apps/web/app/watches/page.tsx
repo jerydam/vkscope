@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { as } from '@vkscope/db';
 import { Choices, ContractFields, Field, single, type Query } from '@/components/fields';
 import { ActionForm } from '@/components/form';
 import { ContractLink } from '@/components/parts';
 import { addWatch, deleteAccount, leave, removeWatch } from '@/lib/actions';
-import { db } from '@/lib/server';
+import { accounts, db } from '@/lib/server';
 import { currentUser } from '@/lib/session';
 import { date, short } from '@/lib/text';
 
@@ -15,6 +15,7 @@ export const metadata: Metadata = { title: 'Watch list' };
 interface Row { id: string; network: string; contract_id: string; channel: string; url: string | null; secret: string | null; sent: number; failed: number; last: Date | null } // prettier-ignore
 
 export default async function Watches({ searchParams }: { searchParams: Query }) {
+  if (!accounts()) notFound();
   const user = await currentUser();
   if (!user) redirect('/sign-in');
   const p = await searchParams;
@@ -23,7 +24,7 @@ export default async function Watches({ searchParams }: { searchParams: Query })
     q.query<Row>(
       `select w.id, w.network, w.contract_id, w.channel, w.url, w.secret, count(*) filter (where d.status = 'sent') sent,
           count(*) filter (where d.status = 'failed') failed, max(d.sent_at) last
-        from public.watches w left join public.deliveries d on d.watch_id = w.id group by w.id order by w.created_at desc`,
+        from vkscope.watches w left join vkscope.deliveries d on d.watch_id = w.id group by w.id order by w.created_at desc`,
     ),
   );
   return (

@@ -11,14 +11,15 @@ export async function observeCalls(
   options: { latest: number; budget?: number; fetch?: typeof fetch; base?: string },
 ): Promise<{ from: number; to: number; calls: number } | null> {
   const name = `calls:${network}`;
-  const cursor = (await db.query<{ ledger: number }>('select ledger from private.cursors where name = $1', [name]))
-    .rows[0];
-  const start = cursor?.ledger ?? (await db.query<{ ledger: number | null }>('select max(ledger) as ledger from public.census_runs where network = $1', [network])).rows[0]!.ledger; // prettier-ignore
+  const cursor = (
+    await db.query<{ ledger: number }>('select ledger from vkscope_private.cursors where name = $1', [name])
+  ).rows[0];
+  const start = cursor?.ledger ?? (await db.query<{ ledger: number | null }>('select max(ledger) as ledger from vkscope.census_runs where network = $1', [network])).rows[0]!.ledger; // prettier-ignore
   if (start === null) return null;
   const end = Math.min(options.latest, start + (options.budget ?? 20_000));
   const verifiers = (
     await db.query<{ id: string }>(
-      `select id from public.contracts where network = $1 and archival = 'live' and kind in ('groth16-verifier', 'ultrahonk-verifier', 'risc0-verifier')`,
+      `select id from vkscope.contracts where network = $1 and archival = 'live' and kind in ('groth16-verifier', 'ultrahonk-verifier', 'risc0-verifier')`,
       [network],
     )
   ).rows.map((r) => r.id);
@@ -31,7 +32,7 @@ export async function observeCalls(
     await transaction(db, async (q) => {
       for (const c of found) {
         await q.query(
-          `insert into public.observed_calls as o values ($1, $2, $3, 1, $4, $4, $5, $6)
+          `insert into vkscope.observed_calls as o values ($1, $2, $3, 1, $4, $4, $5, $6)
             on conflict (network, verifier, entry) do update set calls = o.calls + 1, last_ledger = excluded.last_ledger,
               last_transaction = excluded.last_transaction,
               key_hashes = (select coalesce(array_agg(h order by n), '{}') from (select h, min(n) n
@@ -40,7 +41,7 @@ export async function observeCalls(
         );
       }
       await q.query(
-        `insert into private.cursors values ($1, $2) on conflict (name) do update set ledger = excluded.ledger, updated_at = now()`,
+        `insert into vkscope_private.cursors values ($1, $2) on conflict (name) do update set ledger = excluded.ledger, updated_at = now()`,
         [name, to],
       );
     });

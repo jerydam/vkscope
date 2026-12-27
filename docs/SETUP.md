@@ -27,17 +27,29 @@ The smallest useful setup costs about **$6 a month**, without circuit builds. Wi
 ### 1. Supabase
 
 1. Create a project.
-2. Run the migration in `supabase/migrations/` with the Supabase CLI: `supabase link`, then `supabase db push`. Do **not** run `supabase/local/`.
-3. In **Settings → API**, keep only `public` as an exposed schema. Never add `private`.
-4. In **Database settings**, download the certificate and copy the **transaction pooler** address. They become `DATABASE_CA` and `DATABASE_URL`.
-5. In **Authentication → URL configuration**, set the site URL.
-6. In **Authentication → Email templates**, set the link of both "Magic link" and "Confirm signup" to:
+2. Run the migrations in `supabase/migrations/` with the Supabase CLI: `supabase link`, then `supabase db push`. Do **not** run `supabase/local/`.
+3. In the SQL editor, give our role a password. Make one with `openssl rand -hex 24`, and keep it out of files that Git tracks.
+
+   ```sql
+   alter role vkscope_app login password 'paste-it-here';
+   ```
+
+4. In **Settings → API**, never add `vkscope` or `vkscope_private` to the exposed schemas.
+5. In **Database settings**, download the certificate. It becomes `DATABASE_CA`. Copy the **transaction pooler** address and change its user from `postgres.<project>` to `vkscope_app.<project>`, with the password from step 3. It becomes `DATABASE_URL`.
+6. In **Authentication → URL configuration**, set the site URL.
+7. In **Authentication → Email templates**, set the link of both "Magic link" and "Confirm signup" to:
 
    ```text
    {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}
    ```
 
-7. In **Authentication → SMTP**, use Resend. Supabase's own sender allows only a few emails an hour.
+8. In **Authentication → SMTP**, use Resend. Supabase's own sender allows only a few emails an hour.
+
+#### Sharing a database with another application
+
+vkscope keeps to its own schemas, `vkscope` and `vkscope_private`, and its role cannot reach other tables. To share a database, run only `20261226000000_init.sql`, in the SQL editor so that the other application's migration history stays as it is. Leave out the accounts migration, steps 6 to 8, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The site then runs without sign-in, watch lists and alerts.
+
+We installed this first part on Supabase on 27 December 2026. The accounts migration is only tested on a local database.
 
 ### 2. Resend
 
@@ -45,7 +57,7 @@ Add your domain and its DNS records. Create a key that can only send. Set `RESEN
 
 ### 3. Website
 
-On Vercel, choose this repository with `apps/web` as the root folder. Set the build command to `cd ../.. && pnpm build`. Set the website values from [`.env.example`](../.env.example).
+On Vercel, choose this repository with `apps/web` as the root folder. [`vercel.json`](../apps/web/vercel.json) holds the build command and the region, Dublin. Change the region to the one nearest your database. Set the website values from [`.env.example`](../.env.example).
 
 The rate limits trust the last address in `x-forwarded-for`. That is right for Vercel and for one proxy in front of the site. Check it if you add another.
 
@@ -82,5 +94,5 @@ We had no Docker on the build machine, so **the two images have not been built y
 ### 6. Before you announce it
 
 - Turn on **private vulnerability reporting** in the GitHub repository, because `SECURITY.md` points to it.
-- Set `REPOSITORY_URL`, and replace `OWNER` and `COMMIT` in `packages/action/README.md`.
+- Set `REPOSITORY_URL`, and replace `COMMIT` in `packages/action/README.md`.
 - Send yourself one alert, and check that it arrives.

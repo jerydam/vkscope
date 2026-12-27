@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { API_LIMIT } from '@/lib/api';
 import { openApi } from '@/lib/openapi';
-import { siteUrl } from '@/lib/server';
+import { accounts, siteUrl } from '@/lib/server';
 
 export const metadata: Metadata = { title: 'API and data' };
 
@@ -21,6 +21,7 @@ export default function ApiDocs() {
       <pre tabIndex={0}><code>{`curl "${site}/api/v1/contracts?network=mainnet&kind=zk&limit=10"`}</code></pre>
       <p>Lists come in pages. Send the <code>next</code> value back as <code>cursor</code> until it is null.</p>
       <p>Every check has a <code>status</code> of <code>proven</code>, <code>claimed</code>, <code>unknown</code> or <code>not-applicable</code>. Please do not turn an unknown into a pass or a failure.</p>
+      {accounts() && <>
       <h2 id="webhooks">Webhooks</h2>
       <p>We send a JSON <code>POST</code> when a watched contract changes, and try up to 8 times. Answer with any 2xx status within 10 seconds. The same <code>id</code> can arrive twice.</p>
       <p>Check the <code>x-vkscope-signature</code> header before you trust a message. Its form is <code>t=time,v1=signature</code>. The signature is the HMAC-SHA256 of the time, a dot and the raw body, with your secret as the key.</p>
@@ -32,6 +33,7 @@ function check(secret, header, rawBody) {
   const want = createHmac('sha256', secret).update(time + '.' + rawBody).digest();
   return timingSafeEqual(want, Buffer.from(signature, 'hex'));
 }`}</code></pre>
+      </>}
     </>
   );
 } // prettier-ignore

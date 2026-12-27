@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { cache } from 'react';
 import { senderFromEnv } from '@vkscope/notify';
-import { db, isLocal, secret, siteUrl } from './server';
+import { accounts, db, isLocal, secret, siteUrl } from './server';
 
 const COOKIE = 'vkscope_session';
 const DAYS = 14;
@@ -29,6 +29,7 @@ const supabase = () => {
 
 /** Emails a sign-in link. Supabase Auth sends it in production. Locally we write it to the mail folder. */
 export async function sendSignInLink(email: string): Promise<void> {
+  if (!accounts()) throw new Error('sign-in is not configured');
   const s = supabase();
   if (s) {
     const r = await fetch(`${s.url}/auth/v1/otp`, {
@@ -40,7 +41,6 @@ export async function sendSignInLink(email: string): Promise<void> {
     if (!r.ok) throw new Error(`Supabase Auth answered ${r.status}`);
     return;
   }
-  if (!isLocal()) throw new Error('sign-in is not configured');
   const token = seal('sign-in', email, 900);
   await senderFromEnv(process.env)({
     to: email,
@@ -52,6 +52,7 @@ export async function sendSignInLink(email: string): Promise<void> {
 
 /** Exchanges the token of a sign-in link for a session. */
 export async function confirmSignIn(token: string): Promise<boolean> {
+  if (!accounts()) return false;
   const s = supabase();
   let userId: string | null = null;
   if (s) {
@@ -87,6 +88,7 @@ export const signOut = async (): Promise<void> => void (await cookies()).delete(
 
 /** The signed-in user. Checked against the database, so a deleted account loses access at once. */
 export const currentUser = cache(async (): Promise<{ id: string; email: string } | null> => {
+  if (!accounts()) return null;
   const token = (await cookies()).get(COOKIE)?.value;
   const id = token ? open('session', token) : null;
   if (!id) return null;

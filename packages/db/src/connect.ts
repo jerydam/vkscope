@@ -50,8 +50,7 @@ export async function transaction<T>(db: Db, run: (q: Queryable) => Promise<T>):
 /** Runs queries with the rights of a visitor, or of one signed-in user, so row level security applies. */
 export const as = <T>(db: Db, userId: string | null, run: (q: Queryable) => Promise<T>): Promise<T> =>
   transaction(db, async (q) => {
-    const claims = userId ? { sub: userId, role: 'authenticated' } : { role: 'anon' };
-    await q.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
-    await q.query(userId ? 'set local role authenticated' : 'set local role anon');
+    await q.query(`select set_config('vkscope.member', $1, true)`, [userId ?? '']);
+    await q.query(`set local role ${userId ? 'vkscope_member' : 'vkscope_visitor'}`);
     return run(q);
   });

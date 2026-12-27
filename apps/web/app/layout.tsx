@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { TOOL_NAME } from '@vkscope/core';
 import { Nav } from '@/components/nav';
 import { Theme } from '@/components/theme';
-import { repoUrl, siteUrl } from '@/lib/server';
+import { accounts, repoUrl, siteUrl } from '@/lib/server';
 
 export const dynamic = 'force-dynamic';
 export const generateMetadata = (): Metadata => ({
@@ -29,7 +29,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
         <header className="top">
           <div className="wrap">
             <Link href="/" className="name">{TOOL_NAME}</Link>
-            <Nav />
+            <Nav accounts={accounts()} />
             <Theme />
           </div>
         </header>

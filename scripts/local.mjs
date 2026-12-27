@@ -23,7 +23,7 @@ for (const name of ['census-mainnet.json.gz', 'census-testnet.json.gz']) {
   const file = [join(root, 'data', name), join(dir, name)].find(existsSync);
   if (!file) continue;
   const census = JSON.parse(gunzipSync(readFileSync(file)).toString());
-  const { rowCount } = await pg.db.query('select 1 from public.census_runs where network = $1 and ledger = $2', [
+  const { rowCount } = await pg.db.query('select 1 from vkscope.census_runs where network = $1 and ledger = $2', [
     census.network,
     census.ledger,
   ]);

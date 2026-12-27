@@ -15,7 +15,7 @@ export default async function Submission({ params }: { params: Promise<{ id: str
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const { rows } = await db().query<SubmissionRow & { manifest: Manifest; result: RebuildResult | null }>(
-    `select ${SUBMISSION}, case when withheld then null else result end as result from public.submissions where id = $1`,
+    `select ${SUBMISSION}, case when withheld then null else result end as result from vkscope.submissions where id = $1`,
     [id],
   );
   const s = rows[0];
@@ -23,7 +23,7 @@ export default async function Submission({ params }: { params: Promise<{ id: str
   const view = s.result ? await loadPublicReport(db(), s.network, s.contractId) : null;
   const checks =
     view && !('underReview' in view) && s.result
-      ? applyRebuild(view.report, s.result).checks.filter((c) => c.id === 'VKS005' || (c.id === 'VKS004' && s.result!.contributions))
+      ? applyRebuild(view.report, s.result).checks.filter((c) => c.id === 'VKS005' || (c.id === 'VKS004' && (s.result!.contributions || s.result!.transcriptProblem)))
       : [];
   return (
     <>

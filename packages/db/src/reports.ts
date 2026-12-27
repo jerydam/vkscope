@@ -64,7 +64,7 @@ export async function loadPublicReport(
     under_review: boolean;
     archival: 'live' | 'archived';
     checked_at: Date;
-  }>('select report, under_review, archival, checked_at from public.contracts where network = $1 and id = $2', [
+  }>('select report, under_review, archival, checked_at from vkscope.contracts where network = $1 and id = $2', [
     network,
     id,
   ]);
@@ -72,14 +72,14 @@ export async function loadPublicReport(
   if (!c) return null;
   if (c.under_review) return { underReview: true, archival: c.archival, checkedAt: c.checked_at };
   const events = (
-    await db.query<EventRow>('select * from public.events where network = $1 and contract_id = $2 order by id', [
+    await db.query<EventRow>('select * from vkscope.events where network = $1 and contract_id = $2 order by id', [
       network,
       id,
     ])
   ).rows;
   let report = applyHistory(c.report, events);
   const done = await db.query<{ result: RebuildResult }>(
-    `select result from public.submissions where network = $1 and contract_id = $2 and status = 'done' and not withheld
+    `select result from vkscope.submissions where network = $1 and contract_id = $2 and status = 'done' and not withheld
       order by created_at desc limit 20`,
     [network, id],
   );

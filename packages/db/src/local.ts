@@ -21,14 +21,19 @@ export async function startLocalPostgres(dir: string, supabaseDir: string, port?
   });
   if (!existsSync(join(dir, 'pg/PG_VERSION'))) await server.initialise();
   await server.start();
-  const url = `postgres://postgres:postgres@127.0.0.1:${at}/postgres`;
+  const admin = connect(`postgres://postgres:postgres@127.0.0.1:${at}/postgres`, 2);
+  await migrate(admin, supabaseDir, { shim: true });
+  // The same limited role as in production, so a missing right shows up here first.
+  const url = `postgres://vkscope_app:local@127.0.0.1:${at}/postgres`;
   const db = connect(url);
-  await migrate(db, supabaseDir, { shim: true });
   return {
     url,
     db,
+    /** Superuser, for tests that reset the data. */
+    admin,
     stop: async () => {
       await db.end();
+      await admin.end();
       await server.stop();
     },
   };

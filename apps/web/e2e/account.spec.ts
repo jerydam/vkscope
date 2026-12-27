@@ -26,7 +26,7 @@ test('sign in, watch, get alerts, unsubscribe and delete the account', async ({ 
   await signIn(page, email);
 
   const { rows } = await db.query<{ id: string; report: Report; checked_ledger: number }>(
-    `select id, report, checked_ledger from public.contracts where network = 'mainnet' and kind = 'groth16-verifier' and archival = 'live' and id <> $1 order by id limit 1`,
+    `select id, report, checked_ledger from vkscope.contracts where network = 'mainnet' and kind = 'groth16-verifier' and archival = 'live' and id <> $1 order by id limit 1`,
     [LOOT],
   );
   const c = rows[0]!;
@@ -47,7 +47,7 @@ test('sign in, watch, get alerts, unsubscribe and delete the account', async ({ 
 
   const report = { ...c.report, ledger: c.checked_ledger + 10, wasmHash: 'ab'.repeat(32) };
   await transaction(db, (q) => saveObservation(q, { report, archival: 'live', lastModified: c.checked_ledger + 5, storedLinks: [], source: 'census' })); // prettier-ignore
-  const { rows: s } = await db.query<{ id: string }>('select id from public.watches where contract_id = $1', [c.id]);
+  const { rows: s } = await db.query<{ id: string }>('select id from vkscope.watches where contract_id = $1', [c.id]);
   expect(s.length).toBe(2);
   const { readFileSync } = await import('node:fs');
   const app = readFileSync(`${mailDir}/../secret`, 'utf8');

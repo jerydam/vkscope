@@ -21,7 +21,7 @@ const limited = async (action: string, limit: number, seconds: number) =>
   !(await allow(db(), action, clientAddress(await headers()), limit, seconds, secret())).ok;
 const known = async (network: string, id: string) =>
   NETWORK.test(network) && CONTRACT.test(id) &&
-  (await db().query('select 1 from public.contracts where network = $1 and id = $2', [network, id])).rowCount === 1; // prettier-ignore
+  (await db().query('select 1 from vkscope.contracts where network = $1 and id = $2', [network, id])).rowCount === 1; // prettier-ignore
 
 /** Leaves out empty fields, so the schema's own messages name what is missing. */
 function manifestFrom(f: FormData): unknown {
@@ -63,7 +63,7 @@ export async function submitCircuit(_: FormState, f: FormData): Promise<FormStat
   if (!(await known(m.network, m.contract))) return { errors: [`We do not know this contract on ${m.network}. It may be newer than the last census.`] };
   if (await limited('submit', 5, 3600)) return { errors: ['You can submit 5 circuits an hour. Try again later, or run the command line tool.'] };
   const id = await transaction(db(), async (q) => {
-    const { rows } = await q.query<{ id: string }>('insert into public.submissions (network, contract_id, manifest) values ($1, $2, $3) returning id', [m.network, m.contract, JSON.stringify(m)]);
+    const { rows } = await q.query<{ id: string }>('insert into vkscope.submissions (network, contract_id, manifest) values ($1, $2, $3) returning id', [m.network, m.contract, JSON.stringify(m)]);
     await enqueue(q, 'rebuild', { submissionId: rows[0]!.id }, { maxAttempts: 3 });
     return rows[0]!.id;
   });
@@ -115,7 +115,7 @@ export async function addWatch(_: FormState, f: FormData): Promise<FormState> {
   }
   try {
     await as(db(), user.id, (q) =>
-      q.query('insert into public.watches (user_id, network, contract_id, channel, url, secret) values ($1, $2, $3, $4, $5, $6)', [user.id, network, contract, channel, url, url && newSecret()]),
+      q.query('insert into vkscope.watches (user_id, network, contract_id, channel, url, secret) values ($1, $2, $3, $4, $5, $6)', [user.id, network, contract, channel, url, url && newSecret()]),
     );
   } catch (e) {
     const { code, message } = e as { code?: string; message?: string };
@@ -131,14 +131,14 @@ export async function removeWatch(f: FormData): Promise<void> {
   const user = await currentUser();
   const id = text(f, 'id');
   if (user && /^[0-9a-f-]{36}$/.test(id))
-    await as(db(), user.id, (q) => q.query('delete from public.watches where id = $1', [id]));
+    await as(db(), user.id, (q) => q.query('delete from vkscope.watches where id = $1', [id]));
   revalidatePath('/watches');
 }
 
 export async function unsubscribe(_: FormState, f: FormData): Promise<FormState> {
   const [id, token] = [text(f, 'watch'), text(f, 'token')];
   if (!/^[0-9a-f-]{36}$/.test(id) || !checkUnsubscribe(id, token, secret())) return { errors: ['This link is not valid. Sign in to manage your watch list.'] };
-  await db().query('delete from public.watches where id = $1', [id]);
+  await db().query('delete from vkscope.watches where id = $1', [id]);
   return { done: 'Done. You will get no more emails about this contract.' };
 } // prettier-ignore
 
@@ -151,7 +151,7 @@ export async function sendCorrection(_: FormState, f: FormData): Promise<FormSta
   if (errors.length > 0) return { errors };
   if (await limited('correction', 5, 3600)) return { errors: ['You can send 5 reports an hour. Try again later.'] };
   await transaction(db(), async (q) => {
-    const { rows } = await q.query<{ id: string }>('insert into private.corrections (network, contract_id, message, contact) values ($1, $2, $3, $4) returning id', [network, contract, message, contact]);
+    const { rows } = await q.query<{ id: string }>('insert into vkscope_private.corrections (network, contract_id, message, contact) values ($1, $2, $3, $4) returning id', [network, contract, message, contact]);
     await enqueue(q, 'notify-correction', { id: rows[0]!.id }, { dedupe: `correction:${rows[0]!.id}` });
   });
   return { done: 'Thank you. We will look at it and answer you.' };

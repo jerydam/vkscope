@@ -1,12 +1,15 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { Field, type Query } from '@/components/fields';
 import { ActionForm } from '@/components/form';
 import { Message } from '@/components/parts';
 import { requestSignIn } from '@/lib/actions';
+import { accounts } from '@/lib/server';
 
 export const metadata: Metadata = { title: 'Sign in' };
 
 export default async function SignIn({ searchParams }: { searchParams: Query }) {
+  if (!accounts()) notFound();
   return (
     <>
       <h1>Sign in</h1>

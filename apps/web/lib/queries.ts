@@ -30,25 +30,25 @@ export async function listContracts(q: Queryable, f: Filters, cursor: string | n
   else if (f.kind !== 'all') where.push(`c.kind = ${arg(f.kind)}`);
   if (f.archival !== 'all') where.push(`c.archival = ${arg(f.archival)}`);
   if (f.curve) where.push(`c.report -> 'classification' -> 'curves' ? ${arg(f.curve)}`);
-  const hasKey = 'exists (select 1 from public.contract_keys k where k.network = c.network and k.contract_id = c.id)';
+  const hasKey = 'exists (select 1 from vkscope.contract_keys k where k.network = c.network and k.contract_id = c.id)';
   if (f.key) where.push(f.key === 'yes' ? hasKey : `not ${hasKey}`);
   if (f.q) {
     const like = arg(`%${f.q.replace(/[\\%_]/g, '\\$&')}%`);
-    where.push(`(c.source_repo ilike ${like} or c.id ilike ${like} or exists (select 1 from public.submissions s
+    where.push(`(c.source_repo ilike ${like} or c.id ilike ${like} or exists (select 1 from vkscope.submissions s
       where s.network = c.network and s.contract_id = c.id and s.status = 'done' and not s.withheld and s.manifest ->> 'repository' ilike ${like}))`);
   }
   const count = await q.query<{ n: number }>(
-    `select count(*) n from public.contracts c where ${where.join(' and ')}`,
+    `select count(*) n from vkscope.contracts c where ${where.join(' and ')}`,
     args,
   );
   const at = /^(\d{1,15})\.(C[A-Z2-7]{55})$/.exec(cursor ?? '');
   if (at) where.push(`(c.last_modified_ledger, c.id) < (${arg(Number(at[1]))}, ${arg(at[2])})`);
   const { rows } = await q.query<ContractRow>(
     `select c.network, c.id, c.kind, c.confidence, c.archival, c.wasm_hash "wasmHash", c.report -> 'classification' -> 'curves' curves,
-        (select count(distinct key_hash)::int from public.contract_keys k where k.network = c.network and k.contract_id = c.id) "keyCount",
+        (select count(distinct key_hash)::int from vkscope.contract_keys k where k.network = c.network and k.contract_id = c.id) "keyCount",
         c.source_repo "sourceRepo", c.under_review "underReview", c.last_modified_ledger "lastModifiedLedger",
         c.checked_ledger "checkedLedger", c.checked_at "checkedAt"
-      from public.contracts c where ${where.join(' and ')} order by c.last_modified_ledger desc, c.id desc limit ${arg(limit + 1)}`,
+      from vkscope.contracts c where ${where.join(' and ')} order by c.last_modified_ledger desc, c.id desc limit ${arg(limit + 1)}`,
     args,
   );
   const more = rows.length > limit;
@@ -70,15 +70,15 @@ export interface NetworkStats {
 export async function stats(q: Queryable): Promise<NetworkStats[]> {
   const kinds = await q.query<{ network: string; kind: string; archival: string; n: number; keyed: number }>(
     `select network, kind, archival, count(*) n, count(*) filter (where exists
-        (select 1 from public.contract_keys k where k.network = c.network and k.contract_id = c.id)) keyed
-      from public.contracts c group by 1, 2, 3 order by 4 desc`,
+        (select 1 from vkscope.contract_keys k where k.network = c.network and k.contract_id = c.id)) keyed
+      from vkscope.contracts c group by 1, 2, 3 order by 4 desc`,
   );
   const runs = await q.query<{
     network: string;
     ledger: number;
     finished_at: Date;
     coverage: NetworkStats['coverage'];
-  }>('select distinct on (network) * from public.census_runs order by network, ledger desc');
+  }>('select distinct on (network) * from vkscope.census_runs order by network, ledger desc');
   return ['mainnet', 'testnet'].map((network) => {
     const rows = kinds.rows.filter((r) => r.network === network);
     const zk = (state: string) => rows.filter((r) => ZK_KINDS.includes(r.kind) && r.archival === state);
@@ -101,7 +101,7 @@ export const contractsWithKey = async (q: Queryable, hash: string) =>
   (
     await q.query<{ network: string; id: string; kind: string; archival: string; path: string; system: string; curve: string; publicInputs: number | null; ledger: number }>(
       `select c.network, c.id, c.kind, c.archival, k.path, k.system, k.curve, k.public_inputs "publicInputs", c.last_modified_ledger ledger
-        from public.contract_keys k join public.contracts c on c.network = k.network and c.id = k.contract_id
+        from vkscope.contract_keys k join vkscope.contracts c on c.network = k.network and c.id = k.contract_id
         where k.key_hash = $1 order by c.network, c.last_modified_ledger desc limit 200`,
       [hash],
     )
@@ -119,11 +119,11 @@ export interface CallRow {
 export async function callsFor(q: Queryable, network: string, id: string) {
   const { rows } = await q.query<CallRow>(
     `select entry, verifier, calls, first_ledger "firstLedger", last_ledger "lastLedger", last_transaction "lastTransaction", key_hashes "keyHashes"
-      from public.observed_calls where network = $1 and (verifier = $2 or entry = $2) order by last_ledger desc limit 50`,
+      from vkscope.observed_calls where network = $1 and (verifier = $2 or entry = $2) order by last_ledger desc limit 50`,
     [network, id],
   );
   const links = await q.query<{ stored_links: string[] }>(
-    'select stored_links from public.contracts where network = $1 and id = $2',
+    'select stored_links from vkscope.contracts where network = $1 and id = $2',
     [network, id],
   );
   return { observed: rows, inferred: links.rows[0]?.stored_links ?? [] };
@@ -142,4 +142,4 @@ export interface SubmissionRow {
 }
 export const SUBMISSION = `id, network, contract_id "contractId", manifest, status, step, withheld, created_at "createdAt", finished_at "finishedAt"`;
 export const submissionsFor = async (q: Queryable, network: string, id: string) =>
-  (await q.query<SubmissionRow>(`select ${SUBMISSION} from public.submissions where network = $1 and contract_id = $2 order by created_at desc limit 10`, [network, id])).rows; // prettier-ignore
+  (await q.query<SubmissionRow>(`select ${SUBMISSION} from vkscope.submissions where network = $1 and contract_id = $2 order by created_at desc limit 10`, [network, id])).rows; // prettier-ignore

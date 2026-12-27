@@ -31,7 +31,7 @@ const result = (keyHash: string, contributions: RebuildResult['contributions']):
 }); // prettier-ignore
 async function submit(build: () => Promise<RebuildResult>) {
   const { rows } = await db.query<{ id: string }>(
-    'insert into public.submissions (network, contract_id, manifest) values ($1, $2, $3) returning id',
+    'insert into vkscope.submissions (network, contract_id, manifest) values ($1, $2, $3) returning id',
     [manifest.network, manifest.contract, JSON.stringify(manifest)],
   );
   const id = rows[0]!.id;
@@ -40,7 +40,7 @@ async function submit(build: () => Promise<RebuildResult>) {
   return id;
 }
 const row = async (id: string) =>
-  (await db.query('select status, step, withheld, result from public.submissions where id = $1', [id]))
+  (await db.query('select status, step, withheld, result from vkscope.submissions where id = $1', [id]))
     .rows[0] as Record<string, unknown>;
 const vks005 = async () => {
   const v = await loadPublicReport(db, manifest.network, manifest.contract);
@@ -64,7 +64,7 @@ it('does not let a wrong submission change the report, and applies a matching on
 it('says a worker failure is ours and hides the reason', async () => {
   const id = await submit(() => Promise.reject(new Error('connect ECONNREFUSED 10.0.0.4')));
   expect(await row(id)).toMatchObject({ status: 'queued' });
-  await db.query('update private.jobs set run_at = now()');
+  await db.query('update vkscope_private.jobs set run_at = now()');
   await runOne(db, { tools: '', build: () => Promise.reject(new Error('connect ECONNREFUSED 10.0.0.4')) });
   const r = await row(id);
   expect(r['status']).toBe('failed');
@@ -73,9 +73,9 @@ it('says a worker failure is ours and hides the reason', async () => {
 
 it('withholds a build of a contract under review', async () => {
   await db.query(
-    `insert into private.reviews (network, contract_id, source, report) select network, id, 'ledger', report from public.contracts`,
+    `insert into vkscope_private.reviews (network, contract_id, source, report) select network, id, 'ledger', report from vkscope.contracts`,
   );
-  await db.query(`update public.contracts set under_review = true, report = '{"underReview": true}'`);
+  await db.query(`update vkscope.contracts set under_review = true, report = '{"underReview": true}'`);
   const id = await submit(async () => result('0'.repeat(64), null));
   expect(await row(id)).toMatchObject({ status: 'done', withheld: true });
 });

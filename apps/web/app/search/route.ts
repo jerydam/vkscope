@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   const id = q.toUpperCase();
   if (CONTRACT.test(id)) {
     const { rows } = await db().query<{ network: string }>(
-      'select network from public.contracts where id = $1 order by network limit 1',
+      'select network from vkscope.contracts where id = $1 order by network limit 1',
       [id],
     );
     return go(`/contract/${rows[0]?.network ?? 'mainnet'}/${id}`);

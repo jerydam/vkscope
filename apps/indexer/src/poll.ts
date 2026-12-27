@@ -31,9 +31,9 @@ export async function pollContracts(
   network: Network,
 ): Promise<{ checked: number; changed: number }> {
   const { rows } = await db.query<Known>(
-    `select id, archival, wasm_hash, last_modified_ledger, checked_ledger, stored_links from public.contracts c
+    `select id, archival, wasm_hash, last_modified_ledger, checked_ledger, stored_links from vkscope.contracts c
       where network = $1 and (kind in ('groth16-verifier', 'ultrahonk-verifier', 'risc0-verifier', 'verifier-caller')
-        or exists (select 1 from public.watches w where w.network = c.network and w.contract_id = c.id)) order by id`,
+        or exists (select 1 from vkscope.watches w where w.network = c.network and w.contract_id = c.id)) order by id`,
     [network],
   );
   let changed = 0;
@@ -84,7 +84,7 @@ export async function pollContracts(
     }
     // The report says which ledger it was read at, so that moves with it.
     await db.query(
-      `update public.contracts set checked_ledger = $3, checked_at = now(),
+      `update vkscope.contracts set checked_ledger = $3, checked_at = now(),
           report = case when under_review then report else jsonb_set(report, '{ledger}', to_jsonb($3::bigint)) end
         where network = $1 and id = any($2) and checked_ledger < $3`,
       [network, same, read.latestLedger],
@@ -97,8 +97,8 @@ export async function pollContracts(
 async function saveArchived(db: Db, network: Network, c: Known, ledger: number): Promise<EventKind[]> {
   return transaction(db, async (q) => {
     const { rows } = await q.query<{ report: Report }>(
-      `select case when c.under_review then v.report else c.report end as report from public.contracts c
-        left join private.reviews v on v.network = c.network and v.contract_id = c.id and v.source = 'ledger'
+      `select case when c.under_review then v.report else c.report end as report from vkscope.contracts c
+        left join vkscope_private.reviews v on v.network = c.network and v.contract_id = c.id and v.source = 'ledger'
         where c.network = $1 and c.id = $2`,
       [network, c.id],
     );

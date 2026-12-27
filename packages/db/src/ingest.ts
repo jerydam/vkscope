@@ -43,8 +43,8 @@ export async function saveObservation(q: Queryable, o: Observation): Promise<Eve
   const old = (
     await q.query<{ report: Report; checked_ledger: number; archival: string; hidden: boolean }>(
       `select case when c.under_review then v.report else c.report end as report, c.checked_ledger, c.archival, c.under_review as hidden
-         from public.contracts c
-         left join lateral (select report from private.reviews v
+         from vkscope.contracts c
+         left join lateral (select report from vkscope_private.reviews v
            where v.network = c.network and v.contract_id = c.id and v.source = 'ledger') v on true
         where c.network = $1 and c.id = $2 for update of c`,
       [network, contract],
@@ -57,14 +57,14 @@ export async function saveObservation(q: Queryable, o: Observation): Promise<Eve
   const withheld = network === 'mainnet' && hasCritical(r) && !cleared;
   if (withheld) {
     await q.query(
-      `insert into private.reviews (network, contract_id, source, report) values ($1, $2, 'ledger', $3)
+      `insert into vkscope_private.reviews (network, contract_id, source, report) values ($1, $2, 'ledger', $3)
        on conflict (network, contract_id, source) do update set report = excluded.report, state = 'pending', cleared_at = null`,
       [network, contract, JSON.stringify(r)],
     );
     await enqueue(q, 'notify-review', { network, contract }, { dedupe: `review:${network}:${contract}:${r.ledger}` });
   } else if (old) {
     await q.query(
-      `delete from private.reviews where network = $1 and contract_id = $2 and source = 'ledger' and state = 'pending'`,
+      `delete from vkscope_private.reviews where network = $1 and contract_id = $2 and source = 'ledger' and state = 'pending'`,
       [network, contract],
     );
   }
@@ -74,7 +74,7 @@ export async function saveObservation(q: Queryable, o: Observation): Promise<Eve
   const shown = publicReport(report, !withheld);
   const repo = r.checks.find((c) => c.id === 'VKS010')?.evidence.find((e) => e.label === 'source_repo')?.value ?? null;
   await q.query(
-    `insert into public.contracts (network, id, kind, confidence, archival, wasm_hash, source_repo, report, under_review,
+    `insert into vkscope.contracts (network, id, kind, confidence, archival, wasm_hash, source_repo, report, under_review,
         stored_links, last_modified_ledger, checked_ledger, checked_at)
       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
       on conflict (network, id) do update set kind = excluded.kind, confidence = excluded.confidence,
@@ -84,19 +84,13 @@ export async function saveObservation(q: Queryable, o: Observation): Promise<Eve
     [network, contract, r.classification.kind, r.classification.confidence, o.archival, r.wasmHash, repo,
       JSON.stringify(shown), withheld, o.storedLinks, o.lastModified, r.ledger, o.checkedAt ?? new Date().toISOString()], // prettier-ignore
   );
-  await q.query('delete from public.contract_keys where network = $1 and contract_id = $2', [network, contract]);
+  await q.query('delete from vkscope.contract_keys where network = $1 and contract_id = $2', [network, contract]);
   if (!withheld) {
     for (const k of report.keys) {
-      await q.query(`insert into public.contract_keys values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict do nothing`, [
-        network,
-        contract,
-        k.hash,
-        k.system,
-        k.curve,
-        k.location,
-        k.path,
-        k.publicInputs,
-      ]);
+      await q.query(
+        `insert into vkscope.contract_keys values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict do nothing`,
+        [network, contract, k.hash, k.system, k.curve, k.location, k.path, k.publicInputs],
+      );
     }
   }
 
@@ -123,7 +117,7 @@ export async function saveObservation(q: Queryable, o: Observation): Promise<Eve
   }
   for (const e of events) {
     const { rows } = await q.query<{ id: number }>(
-      `insert into public.events (network, contract_id, kind, before, after, from_ledger, to_ledger)
+      `insert into vkscope.events (network, contract_id, kind, before, after, from_ledger, to_ledger)
         values ($1, $2, $3, $4, $5, $6, $7) returning id`,
       [network, contract, e.kind, JSON.stringify(e.before), JSON.stringify(e.after),
         old ? old.checked_ledger + 1 : Math.min(o.lastModified, e.to), e.to], // prettier-ignore
@@ -135,7 +129,7 @@ export async function saveObservation(q: Queryable, o: Observation): Promise<Eve
 
 async function isCleared(q: Queryable, r: Report): Promise<boolean> {
   const { rows } = await q.query<{ report: Report }>(
-    `select report from private.reviews where network = $1 and contract_id = $2 and source = 'ledger' and state = 'cleared'`,
+    `select report from vkscope_private.reviews where network = $1 and contract_id = $2 and source = 'ledger' and state = 'cleared'`,
     [r.network, r.contract],
   );
   // A review covers the keys that were reviewed, not ones that appear later.
@@ -180,7 +174,7 @@ export async function importCensus(db: Db, c: Census): Promise<number> {
     });
   }
   await db.query(
-    'insert into public.census_runs (network, ledger, coverage, finished_at) values ($1, $2, $3, $4) on conflict do nothing',
+    'insert into vkscope.census_runs (network, ledger, coverage, finished_at) values ($1, $2, $3, $4) on conflict do nothing',
     [c.network, c.ledger, JSON.stringify(c.coverage), c.takenAt],
   );
   return changed;

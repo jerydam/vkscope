@@ -16,6 +16,9 @@ export const secret = (): string => {
 };
 /** Local shortcuts must never work on a public site, whatever the environment says. */
 export const isLocal = (): boolean => ['localhost', '127.0.0.1'].includes(new URL(siteUrl()).hostname);
+/** Sign-in, watch lists and alerts need Supabase Auth. Without it the site hides them, and the rest works. */
+export const accounts = (): boolean =>
+  isLocal() ? env['ACCOUNTS'] !== 'off' : Boolean(env['SUPABASE_URL'] && env['SUPABASE_PUBLISHABLE_KEY']);
 export const repoUrl = (): string | null => env['REPOSITORY_URL'] ?? null;
 
 /** The platform's proxy sets this header. Only the last entry is trusted, because a client can add earlier ones. */

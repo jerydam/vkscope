@@ -13,7 +13,7 @@ export async function runOne(db: Db, options: { tools: string; build?: typeof re
   const id = job.payload.submissionId;
   try {
     const { rows } = await db.query<{ manifest: unknown; network: string; contract_id: string }>(
-      `update public.submissions set status = 'running', step = 'Starting' where id = $1 returning manifest, network, contract_id`,
+      `update vkscope.submissions set status = 'running', step = 'Starting' where id = $1 returning manifest, network, contract_id`,
       [id],
     );
     const s = rows[0];
@@ -24,7 +24,7 @@ export async function runOne(db: Db, options: { tools: string; build?: typeof re
     const result = await (options.build ?? rebuild)(parsed.manifest, {
       tools: options.tools,
       onStep: (name) =>
-        (steps = steps.then(() => db.query('update public.submissions set step = $2 where id = $1', [id, name]))),
+        (steps = steps.then(() => db.query('update vkscope.submissions set step = $2 where id = $1', [id, name]))),
     });
     await steps;
     result.steps = result.steps.map((x) => ({ ...x, log: x.log.slice(-MAX_LOG) }));
@@ -35,7 +35,7 @@ export async function runOne(db: Db, options: { tools: string; build?: typeof re
     const again = await fail(db, job, message);
     // The reason can name internal hosts or paths, so it stays in the private job table.
     await db.query(
-      `update public.submissions set status = $2, step = $3, finished_at = case when $2 = 'failed' then now() end where id = $1`,
+      `update vkscope.submissions set status = $2, step = $3, finished_at = case when $2 = 'failed' then now() end where id = $1`,
       [
         id,
         again ? 'queued' : 'failed',
@@ -51,8 +51,8 @@ export async function runOne(db: Db, options: { tools: string; build?: typeof re
 async function save(db: Db, id: string, s: { network: string; contract_id: string }, result: RebuildResult) {
   await transaction(db, async (q) => {
     const { rows } = await q.query<{ report: Report; under_review: boolean }>(
-      `select case when c.under_review then v.report else c.report end as report, c.under_review from public.contracts c
-        left join private.reviews v on v.network = c.network and v.contract_id = c.id and v.source = 'ledger'
+      `select case when c.under_review then v.report else c.report end as report, c.under_review from vkscope.contracts c
+        left join vkscope_private.reviews v on v.network = c.network and v.contract_id = c.id and v.source = 'ledger'
         where c.network = $1 and c.id = $2`,
       [s.network, s.contract_id],
     );
@@ -61,14 +61,14 @@ async function save(db: Db, id: string, s: { network: string; contract_id: strin
     const withheld = s.network === 'mainnet' && merged !== null && (contract!.under_review || hasCritical(merged));
     if (withheld) {
       await q.query(
-        `insert into private.reviews (network, contract_id, source, report) values ($1, $2, 'rebuild', $3)
+        `insert into vkscope_private.reviews (network, contract_id, source, report) values ($1, $2, 'rebuild', $3)
           on conflict (network, contract_id, source) do update set report = excluded.report, state = 'pending', cleared_at = null`,
         [s.network, s.contract_id, JSON.stringify(merged)],
       );
       await enqueue(q, 'notify-review', s, { dedupe: `review:rebuild:${id}` });
     }
     await q.query(
-      `update public.submissions set status = 'done', step = null, result = $2, withheld = $3, finished_at = now() where id = $1`,
+      `update vkscope.submissions set status = 'done', step = null, result = $2, withheld = $3, finished_at = now() where id = $1`,
       [id, JSON.stringify(result), withheld],
     );
   });

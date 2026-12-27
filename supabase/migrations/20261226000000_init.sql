@@ -1,9 +1,23 @@
--- Public data is readable by anyone. User data is readable only by its owner. Everything else has no policy,
--- so only the server's own role can reach it.
-create schema if not exists private;
-revoke all on schema private from public;
+-- vkscope uses only its own schemas and roles, so it can share a database with another application.
+--   vkscope_app      owns everything here. The website, indexer and build worker sign in as this role.
+--   vkscope_visitor  what anyone may read
+--   vkscope_member   what one signed-in person may read and change
+-- None of them can reach another application's tables.
+do $$ begin
+  if not exists (select from pg_roles where rolname = 'vkscope_app') then create role vkscope_app nologin noinherit; end if;
+  if not exists (select from pg_roles where rolname = 'vkscope_visitor') then create role vkscope_visitor nologin; end if;
+  if not exists (select from pg_roles where rolname = 'vkscope_member') then create role vkscope_member nologin; end if;
+end $$;
+grant vkscope_visitor, vkscope_member to vkscope_app;
+grant vkscope_app to current_user;
+create schema vkscope authorization vkscope_app;
+create schema vkscope_private authorization vkscope_app;
+set role vkscope_app;
 
-create table public.contracts (
+-- Public data is readable by anyone. User data is readable only by its owner. Everything else has no policy,
+-- so only vkscope_app can reach it.
+
+create table vkscope.contracts (
   network text not null check (network in ('mainnet', 'testnet')),
   id text not null check (id ~ '^C[A-Z2-7]{55}$'),
   kind text not null,
@@ -22,10 +36,10 @@ create table public.contracts (
   first_seen_at timestamptz not null default now(),
   primary key (network, id)
 );
-create index contracts_newest on public.contracts (network, last_modified_ledger desc, id);
-create index contracts_wasm on public.contracts (wasm_hash);
+create index contracts_newest on vkscope.contracts (network, last_modified_ledger desc, id);
+create index contracts_wasm on vkscope.contracts (wasm_hash);
 
-create table public.contract_keys (
+create table vkscope.contract_keys (
   network text not null,
   contract_id text not null,
   key_hash text not null check (key_hash ~ '^[0-9a-f]{64}$'),
@@ -35,12 +49,12 @@ create table public.contract_keys (
   path text not null,
   public_inputs integer,
   primary key (network, contract_id, key_hash, path),
-  foreign key (network, contract_id) references public.contracts (network, id) on delete cascade
+  foreign key (network, contract_id) references vkscope.contracts (network, id) on delete cascade
 );
-create index contract_keys_hash on public.contract_keys (key_hash);
+create index contract_keys_hash on vkscope.contract_keys (key_hash);
 
 -- Append-only history. The ledger range says when the change can have happened.
-create table public.events (
+create table vkscope.events (
   id bigint generated always as identity primary key,
   network text not null,
   contract_id text not null,
@@ -50,20 +64,20 @@ create table public.events (
   from_ledger bigint not null,
   to_ledger bigint not null check (to_ledger >= from_ledger),
   created_at timestamptz not null default now(),
-  foreign key (network, contract_id) references public.contracts (network, id)
+  foreign key (network, contract_id) references vkscope.contracts (network, id)
 );
-create index events_contract on public.events (network, contract_id, id desc);
+create index events_contract on vkscope.events (network, contract_id, id desc);
 
-create function private.refuse_change() returns trigger language plpgsql as $$
+create function vkscope_private.refuse_change() returns trigger language plpgsql set search_path = '' as $$
 begin
   raise exception 'history is append-only';
 end $$;
-create trigger events_append_only before update or delete on public.events
-  for each row execute function private.refuse_change();
-create trigger events_no_truncate before truncate on public.events
-  for each statement execute function private.refuse_change();
+create trigger events_append_only before update or delete on vkscope.events
+  for each row execute function vkscope_private.refuse_change();
+create trigger events_no_truncate before truncate on vkscope.events
+  for each statement execute function vkscope_private.refuse_change();
 
-create table public.census_runs (
+create table vkscope.census_runs (
   network text not null,
   ledger bigint not null,
   coverage jsonb not null,
@@ -72,7 +86,7 @@ create table public.census_runs (
 );
 
 -- Successful transactions that loaded a verifier, grouped by the contract the transaction called.
-create table public.observed_calls (
+create table vkscope.observed_calls (
   network text not null,
   entry text not null,
   verifier text not null,
@@ -83,11 +97,11 @@ create table public.observed_calls (
   -- Keys that callers passed as arguments, most recent first.
   key_hashes text[] not null default '{}',
   primary key (network, verifier, entry),
-  foreign key (network, verifier) references public.contracts (network, id)
+  foreign key (network, verifier) references vkscope.contracts (network, id)
 );
-create index observed_calls_entry on public.observed_calls (network, entry);
+create index observed_calls_entry on vkscope.observed_calls (network, entry);
 
-create table public.submissions (
+create table vkscope.submissions (
   id uuid primary key default gen_random_uuid(),
   network text not null,
   contract_id text not null,
@@ -100,11 +114,11 @@ create table public.submissions (
   created_at timestamptz not null default now(),
   finished_at timestamptz
 );
-create index submissions_contract on public.submissions (network, contract_id, created_at desc);
+create index submissions_contract on vkscope.submissions (network, contract_id, created_at desc);
 
 -- Private tables -------------------------------------------------------------------------------------------
 
-create table private.reviews (
+create table vkscope_private.reviews (
   network text not null,
   contract_id text not null,
   source text not null,
@@ -115,7 +129,7 @@ create table private.reviews (
   primary key (network, contract_id, source)
 );
 
-create table private.jobs (
+create table vkscope_private.jobs (
   id bigint generated always as identity primary key,
   kind text not null,
   payload jsonb not null,
@@ -128,16 +142,16 @@ create table private.jobs (
   last_error text,
   created_at timestamptz not null default now()
 );
-create index jobs_ready on private.jobs (kind, run_at) where status in ('queued', 'running');
+create index jobs_ready on vkscope_private.jobs (kind, run_at) where status in ('queued', 'running');
 
 -- How far each reader of the ledger has come.
-create table private.cursors (
+create table vkscope_private.cursors (
   name text primary key,
   ledger bigint not null,
   updated_at timestamptz not null default now()
 );
 
-create table private.corrections (
+create table vkscope_private.corrections (
   id uuid primary key default gen_random_uuid(),
   network text not null,
   contract_id text not null,
@@ -147,7 +161,7 @@ create table private.corrections (
   created_at timestamptz not null default now()
 );
 
-create table private.rate_limits (
+create table vkscope_private.rate_limits (
   bucket text not null,
   window_start timestamptz not null,
   hits integer not null,
@@ -156,9 +170,10 @@ create table private.rate_limits (
 
 -- User data ------------------------------------------------------------------------------------------------
 
-create table public.watches (
+create table vkscope.watches (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users (id) on delete cascade,
+  -- Linked to auth.users by the accounts migration.
+  user_id uuid not null,
   network text not null,
   contract_id text not null,
   channel text not null check (channel in ('email', 'webhook')),
@@ -166,28 +181,28 @@ create table public.watches (
   -- Used to sign webhooks. The owner can read it.
   secret text check ((channel = 'webhook') = (secret is not null)),
   created_at timestamptz not null default now(),
-  foreign key (network, contract_id) references public.contracts (network, id)
+  foreign key (network, contract_id) references vkscope.contracts (network, id)
 );
-create unique index watches_once on public.watches (user_id, network, contract_id, channel, coalesce(url, ''));
-create index watches_contract on public.watches (network, contract_id);
+create unique index watches_once on vkscope.watches (user_id, network, contract_id, channel, coalesce(url, ''));
+create index watches_contract on vkscope.watches (network, contract_id);
 
-create function private.limit_watches() returns trigger language plpgsql security definer set search_path = '' as $$
+create function vkscope_private.limit_watches() returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   -- One lock per user, so two requests at once cannot pass the limit together.
   perform pg_advisory_xact_lock(hashtextextended(new.user_id::text, 0));
-  if (select count(distinct (w.network, w.contract_id)) from public.watches w
+  if (select count(distinct (w.network, w.contract_id)) from vkscope.watches w
       where w.user_id = new.user_id and (w.network, w.contract_id) <> (new.network, new.contract_id)) >= 25 then
     raise exception 'watch limit reached' using errcode = 'P0001';
   end if;
   return new;
 end $$;
-create trigger watches_limit before insert on public.watches
-  for each row execute function private.limit_watches();
+create trigger watches_limit before insert on vkscope.watches
+  for each row execute function vkscope_private.limit_watches();
 
-create table public.deliveries (
+create table vkscope.deliveries (
   id bigint generated always as identity primary key,
-  watch_id uuid not null references public.watches (id) on delete cascade,
-  event_id bigint not null references public.events (id),
+  watch_id uuid not null references vkscope.watches (id) on delete cascade,
+  event_id bigint not null references vkscope.events (id),
   status text not null default 'queued' check (status in ('queued', 'sent', 'failed')),
   detail text,
   created_at timestamptz not null default now(),
@@ -197,41 +212,48 @@ create table public.deliveries (
 
 -- Access ---------------------------------------------------------------------------------------------------
 
-alter table public.contracts enable row level security;
-alter table public.contract_keys enable row level security;
-alter table public.events enable row level security;
-alter table public.census_runs enable row level security;
-alter table public.observed_calls enable row level security;
-alter table public.submissions enable row level security;
-alter table public.watches enable row level security;
-alter table public.deliveries enable row level security;
-alter table private.reviews enable row level security;
-alter table private.jobs enable row level security;
-alter table private.cursors enable row level security;
-alter table private.corrections enable row level security;
-alter table private.rate_limits enable row level security;
+alter table vkscope.contracts enable row level security;
+alter table vkscope.contract_keys enable row level security;
+alter table vkscope.events enable row level security;
+alter table vkscope.census_runs enable row level security;
+alter table vkscope.observed_calls enable row level security;
+alter table vkscope.submissions enable row level security;
+alter table vkscope.watches enable row level security;
+alter table vkscope.deliveries enable row level security;
+alter table vkscope_private.reviews enable row level security;
+alter table vkscope_private.jobs enable row level security;
+alter table vkscope_private.cursors enable row level security;
+alter table vkscope_private.corrections enable row level security;
+alter table vkscope_private.rate_limits enable row level security;
 
-revoke all on all tables in schema public from anon, authenticated;
-revoke all on all tables in schema private from anon, authenticated;
-revoke execute on all functions in schema private from public;
+revoke execute on all functions in schema vkscope_private from public;
 
-grant usage on schema public to anon, authenticated;
-grant select on public.contracts, public.contract_keys, public.events, public.census_runs, public.observed_calls to anon, authenticated;
+-- The person a transaction acts for. The server sets it, see as() in packages/db.
+create function vkscope.member_id() returns uuid language sql stable set search_path = '' as $$
+  select nullif(current_setting('vkscope.member', true), '')::uuid
+$$;
+revoke execute on function vkscope.member_id() from public;
+grant execute on function vkscope.member_id() to vkscope_member;
+
+grant usage on schema vkscope to vkscope_visitor, vkscope_member;
+grant select on vkscope.contracts, vkscope.contract_keys, vkscope.events, vkscope.census_runs, vkscope.observed_calls to vkscope_visitor, vkscope_member;
 grant select (id, network, contract_id, manifest, status, step, withheld, created_at, finished_at)
-  on public.submissions to anon, authenticated;
-grant select, delete on public.watches to authenticated;
-grant insert (user_id, network, contract_id, channel, url, secret) on public.watches to authenticated;
-grant select on public.deliveries to authenticated;
+  on vkscope.submissions to vkscope_visitor, vkscope_member;
+grant select, delete on vkscope.watches to vkscope_member;
+grant insert (user_id, network, contract_id, channel, url, secret) on vkscope.watches to vkscope_member;
+grant select on vkscope.deliveries to vkscope_member;
 
-create policy read_all on public.contracts for select to anon, authenticated using (true);
-create policy read_all on public.contract_keys for select to anon, authenticated using (true);
-create policy read_all on public.events for select to anon, authenticated using (true);
-create policy read_all on public.census_runs for select to anon, authenticated using (true);
-create policy read_all on public.observed_calls for select to anon, authenticated using (true);
-create policy read_all on public.submissions for select to anon, authenticated using (true);
+create policy read_all on vkscope.contracts for select to vkscope_visitor, vkscope_member using (true);
+create policy read_all on vkscope.contract_keys for select to vkscope_visitor, vkscope_member using (true);
+create policy read_all on vkscope.events for select to vkscope_visitor, vkscope_member using (true);
+create policy read_all on vkscope.census_runs for select to vkscope_visitor, vkscope_member using (true);
+create policy read_all on vkscope.observed_calls for select to vkscope_visitor, vkscope_member using (true);
+create policy read_all on vkscope.submissions for select to vkscope_visitor, vkscope_member using (true);
 
-create policy own_read on public.watches for select to authenticated using (user_id = (select auth.uid()));
-create policy own_insert on public.watches for insert to authenticated with check (user_id = (select auth.uid()));
-create policy own_delete on public.watches for delete to authenticated using (user_id = (select auth.uid()));
-create policy own_read on public.deliveries for select to authenticated
-  using (exists (select 1 from public.watches w where w.id = watch_id and w.user_id = (select auth.uid())));
+create policy own_read on vkscope.watches for select to vkscope_member using (user_id = (select vkscope.member_id()));
+create policy own_insert on vkscope.watches for insert to vkscope_member with check (user_id = (select vkscope.member_id()));
+create policy own_delete on vkscope.watches for delete to vkscope_member using (user_id = (select vkscope.member_id()));
+create policy own_read on vkscope.deliveries for select to vkscope_member
+  using (exists (select 1 from vkscope.watches w where w.id = watch_id and w.user_id = (select vkscope.member_id())));
+
+reset role;

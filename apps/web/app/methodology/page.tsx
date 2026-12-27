@@ -41,7 +41,7 @@ export default function Methodology() {
       <p>Submitted code is not trusted. We download it from a fixed list of hosts, check the hashes, and build it in a sandbox with no network, no secrets and strict limits. Compilers come from our own pinned list. We never run a repository’s scripts or package installs.</p>
       <p>Anyone can submit a circuit for any contract. A match is a mathematical fact, whoever sent it. A circuit that does not match is only listed, and does not change the contract’s report.</p>
       <h2>Watching for changes</h2>
-      <p>We read mainnet verifiers every 5 minutes and testnet ones every hour. If a server does not answer, we record nothing. History cannot be edited.</p>
+      <p>Our indexer reads mainnet verifiers every 5 minutes and testnet ones every hour while it runs. Each contract page shows when we last read it. If a server does not answer, we record nothing. History cannot be edited.</p>
       <h2 id="review">Private review</h2>
       <p>If a check finds a problem on mainnet that could lead to theft, we do not publish it. The page says “under review” while a person checks it and contacts the project. Our disclosure policy is in SECURITY.md in the source code.</p>
     </>
