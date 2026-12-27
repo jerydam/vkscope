@@ -42,3 +42,10 @@ data lake ───────┘      (clients)       (pure, no I/O)  └> ind
 7. Hardening and release docs
 
 Each phase ends with all checks run and a local commit.
+
+## Changed while building
+
+- Applications are mapped to verifiers from transaction footprints in the public ledger files. A footprint lists every contract a transaction loaded.
+- New contracts are found by a full daily census, which is simpler than following every ledger and cannot drift.
+- The website keeps its own session cookie after Supabase confirms the email, so it needs no Supabase client.
+- Only circuits that match change a contract's report, because anyone can submit one.

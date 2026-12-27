@@ -7,3 +7,6 @@ allowBuilds:
   '@embedded-postgres/linux-arm64': true
   '@embedded-postgres/darwin-arm64': true
   '@embedded-postgres/darwin-x64': true
+# The Stellar SDK asks for older versions with known advisories. We do not use its HTTP client.
+overrides:
+  axios: ^1.22.0

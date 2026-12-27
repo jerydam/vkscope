@@ -1,0 +1,49 @@
+name: vkscope
+description: Rebuilds a ZK circuit and fails if its verifying key no longer matches the deployed or committed one.
+inputs:
+  manifest:
+    description: Path of the manifest in your repository.
+    default: vkscope.json
+  compare:
+    description: '"deployed" compares with the contract. "committed" compares with keyHash in the manifest.'
+    default: deployed
+  allow-unknown:
+    description: Pass when the result is unknown.
+    default: 'false'
+outputs:
+  result:
+    description: match, mismatch or unknown
+    value: ${{ steps.run.outputs.result }}
+  key-hash:
+    description: Hash of the rebuilt key, or empty
+    value: ${{ steps.run.outputs.key-hash }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+        package-manager-cache: false
+    - name: Prepare vkscope
+      shell: bash
+      env:
+        ACTION_ROOT: ${{ github.action_path }}/../..
+      run: |
+        set -euo pipefail
+        cd "$ACTION_ROOT"
+        sudo apt-get install -y -q bubblewrap >/dev/null
+        # Ubuntu blocks unprivileged user namespaces, which the build sandbox needs.
+        sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+        corepack enable
+        pnpm install --frozen-lockfile --filter '@vkscope/action...' --filter vkscope-monorepo
+        pnpm build:action
+        scripts/install-tools.sh
+    - id: run
+      name: Rebuild and compare
+      shell: bash
+      env:
+        INPUT_MANIFEST: ${{ inputs.manifest }}
+        INPUT_COMPARE: ${{ inputs.compare }}
+        INPUT_ALLOW_UNKNOWN: ${{ inputs.allow-unknown }}
+        ACTION_ROOT: ${{ github.action_path }}/../..
+      run: VKSCOPE_TOOLS="$ACTION_ROOT/.tools" node "$ACTION_ROOT/packages/action/dist/main.js"

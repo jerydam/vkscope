@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/.next
+**/*.tsbuildinfo
+.git
+.cache
+.tools
+.local
+.env*
+private
+fixtures
+data

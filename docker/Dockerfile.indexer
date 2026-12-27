@@ -1,0 +1,15 @@
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
+WORKDIR /app
+RUN npm install -g pnpm@12.30.1
+COPY . .
+RUN pnpm install --frozen-lockfile --filter '@vkscope/indexer...' --filter vkscope-monorepo && pnpm exec tsc -b apps/indexer \
+  && pnpm --filter @vkscope/indexer deploy --prod --legacy /out
+
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+ENV NODE_ENV=production ARCHIVE_DIR=/data
+WORKDIR /app
+COPY --from=build /out .
+RUN mkdir /data && chown node /data
+USER node
+EXPOSE 8000
+CMD ["node", "dist/main.js", "run"]

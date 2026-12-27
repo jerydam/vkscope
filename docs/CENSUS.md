@@ -50,6 +50,19 @@ These are counted separately and are **not** ZK verifiers:
 
 A further 8,352 are archived. Testnet is for experiments, so many of these are copies of the same project.
 
+## Observed calls
+
+We scanned every mainnet ledger from 66,175,296 to 66,192,575, about one day, in the public ledger files. Six successful transactions loaded a live ZK verifier:
+
+| Contract called                                            | Verifier used   | Transactions |
+| ---------------------------------------------------------- | --------------- | -----------: |
+| `CAGLU6HP…` (`create_vault`)                               | `CAOTPIHH…`     |            1 |
+| `CAGLU6HP…` (`create_vault`)                               | `CBB2L6XS…`     |            1 |
+| `CAOTPIHH…` (`withdraw_with_proof`)                        | called directly |            2 |
+| `CBB2L6XS…` (`withdraw_with_proof`, `update_vault_policy`) | called directly |            2 |
+
+No caller passed a key as an argument. One day is a small sample: the other 27 verifiers may be used on other days.
+
 ## Coverage
 
 |                                | Mainnet |   Testnet |
@@ -79,7 +92,7 @@ Testnet and archived contracts were classified by the same rules but not reviewe
 - A contract that does its own pairing arithmetic in Wasm, without the host functions, would be missed.
 - Importing a pairing function does not prove that a contract verifies ZK proofs. Each result lists its reasons and a confidence level.
 - This is one moment. A contract that was upgraded before it is recorded only with its current code.
-- "Relies on another verifier" comes from the interface and stored addresses, not from observed calls.
+- "Relies on another verifier" comes from the interface and stored addresses. Observed calls are listed separately.
 
 ## Repeat it
 

@@ -17,12 +17,12 @@ export default async function Home() {
       <div className="counts wide">
         {all.map((n) => (
           <div key={n.network}>
-            <strong>{number(n.live)}</strong>
+            <strong>{n.ledger === null ? 'Not counted yet' : number(n.live)}</strong>
             live ZK verifiers on {n.network}
             <br />
             <span className="soft">
               {n.ledger === null
-                ? 'No census has run yet'
+                ? 'No census has run'
                 : `Key read from ${number(n.liveWithKey)}. ${number(n.archived)} more are archived. Census at ledger ${number(n.ledger)}.`}
             </span>
           </div>

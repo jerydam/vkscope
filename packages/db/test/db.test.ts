@@ -220,3 +220,12 @@ it('makes text from contracts safe to print', () => {
   expect(cleanText('alpha')).toBe('alpha');
   expect(cleanText('al\u0000pha\u202e`x`\n')).toBe('al\ufffdpha\ufffd\ufffdx\ufffd\ufffd');
 });
+
+it('never sends a password to another machine without TLS', () => {
+  const url = 'postgres://u:p@db.example.org/x';
+  expect(() => d.tls(url, undefined)).toThrow('DATABASE_CA');
+  expect(() => d.tls(`${url}?sslmode=require`, undefined)).toThrow('DATABASE_CA');
+  expect(() => d.tls(`${url}?sslmode=disable`, 'pem')).toThrow('sslmode');
+  expect(d.tls(url, 'a\\nb')).toEqual({ ssl: { ca: 'a\nb' } });
+  expect(d.tls('postgres://u:p@127.0.0.1:1/x', undefined)).toEqual({});
+});
