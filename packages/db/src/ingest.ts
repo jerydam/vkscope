@@ -6,6 +6,8 @@ import { enqueue } from './queue.js';
 export interface Observation extends CensusRow {
   /** How the report was made. A census lists persistent storage, and an RPC read cannot. */
   source: 'census' | 'rpc';
+  /** When the data was read. Now, unless it comes from a file. */
+  checkedAt?: string;
 }
 
 export type EventKind = 'first-seen' | 'key' | 'code' | 'control' | 'archival';
@@ -70,18 +72,17 @@ export async function saveObservation(q: Queryable, o: Observation): Promise<Eve
   // RPC cannot list persistent storage. Keys a census found there are kept, not reported as removed.
   const report = o.source === 'rpc' && old ? keepPersistent(r, old.report) : r;
   const shown = publicReport(report, !withheld);
-  const repo =
-    r.checks.find((c) => c.id === 'VKS010')?.evidence.find((e) => /repository/i.test(e.label))?.value ?? null;
+  const repo = r.checks.find((c) => c.id === 'VKS010')?.evidence.find((e) => e.label === 'source_repo')?.value ?? null;
   await q.query(
     `insert into public.contracts (network, id, kind, confidence, archival, wasm_hash, source_repo, report, under_review,
-        stored_links, last_modified_ledger, checked_ledger)
-      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        stored_links, last_modified_ledger, checked_ledger, checked_at)
+      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
       on conflict (network, id) do update set kind = excluded.kind, confidence = excluded.confidence,
         archival = excluded.archival, wasm_hash = excluded.wasm_hash, source_repo = excluded.source_repo,
         report = excluded.report, under_review = excluded.under_review, stored_links = excluded.stored_links,
-        last_modified_ledger = excluded.last_modified_ledger, checked_ledger = excluded.checked_ledger, checked_at = now()`,
+        last_modified_ledger = excluded.last_modified_ledger, checked_ledger = excluded.checked_ledger, checked_at = excluded.checked_at`,
     [network, contract, r.classification.kind, r.classification.confidence, o.archival, r.wasmHash, repo,
-      JSON.stringify(shown), withheld, o.storedLinks, o.lastModified, r.ledger], // prettier-ignore
+      JSON.stringify(shown), withheld, o.storedLinks, o.lastModified, r.ledger, o.checkedAt ?? new Date().toISOString()], // prettier-ignore
   );
   await q.query('delete from public.contract_keys where network = $1 and contract_id = $2', [network, contract]);
   if (!withheld) {
@@ -173,13 +174,14 @@ export async function importCensus(db: Db, c: Census): Promise<number> {
   for (let i = 0; i < rows.length; i += 200) {
     changed += await transaction(db, async (q) => {
       let n = 0;
-      for (const row of rows.slice(i, i + 200)) n += (await saveObservation(q, { ...row, source: 'census' })).length;
+      for (const row of rows.slice(i, i + 200))
+        n += (await saveObservation(q, { ...row, source: 'census', checkedAt: c.takenAt })).length;
       return n;
     });
   }
   await db.query(
-    'insert into public.census_runs (network, ledger, coverage) values ($1, $2, $3) on conflict do nothing',
-    [c.network, c.ledger, JSON.stringify(c.coverage)],
+    'insert into public.census_runs (network, ledger, coverage, finished_at) values ($1, $2, $3, $4) on conflict do nothing',
+    [c.network, c.ledger, JSON.stringify(c.coverage), c.takenAt],
   );
   return changed;
 }

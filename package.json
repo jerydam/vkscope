@@ -8,12 +8,14 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "tsc -b packages/core packages/stellar packages/rebuild packages/db packages/notify packages/cli apps/indexer apps/verifier",
-    "typecheck": "tsc -b packages/core packages/stellar packages/rebuild packages/db packages/notify packages/cli apps/indexer apps/verifier",
+    "build": "tsc -b packages/core packages/stellar packages/rebuild packages/db packages/notify packages/cli apps/indexer apps/verifier && pnpm --filter @vkscope/web build",
+    "typecheck": "tsc -b packages/core packages/stellar packages/rebuild packages/db packages/notify packages/cli apps/indexer apps/verifier && pnpm --filter @vkscope/web typecheck",
     "test": "vitest run",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "build:packages": "tsc -b packages/core packages/stellar packages/rebuild packages/db packages/notify packages/cli apps/indexer apps/verifier",
+    "local": "pnpm build && node scripts/local.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -24,6 +26,7 @@
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@vkscope/db": "workspace:*"
   }
 }

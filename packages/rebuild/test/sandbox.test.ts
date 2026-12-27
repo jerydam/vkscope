@@ -129,4 +129,12 @@ describe('download', () => {
     const loop = (async () => redirect('https://github.com/a')) as unknown as typeof fetch;
     await expect(download('https://github.com/a', file(), 3, { fetch: loop })).rejects.toThrow('too many');
   });
+  it('retries a connection that stalls, and gives up after the last attempt', async () => {
+    const hang = () => new Response(new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode('he')) }));
+    const target = file();
+    const o = { stallSeconds: 0.2 };
+    expect(await download('https://github.com/a', target, 100, { ...o, fetch: reply(hang(), new Response('hello')) })).toMatch(/^2cf24dba/); // prettier-ignore
+    await expect(download('https://github.com/a', file(), 100, { ...o, attempts: 2, fetch: reply(hang(), hang()) })).rejects.toThrow('kept failing'); // prettier-ignore
+    await expect(download('https://github.com/a', target, 100, { fetch: reply(new Response('hello')) })).rejects.toThrow('EEXIST'); // prettier-ignore
+  });
 });

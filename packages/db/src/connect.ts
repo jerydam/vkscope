@@ -6,8 +6,12 @@ pg.types.setTypeParser(20, Number);
 export type Db = pg.Pool;
 export type Queryable = Pick<pg.PoolClient, 'query'>;
 
-export const connect = (url: string, max = 10): Db =>
-  new pg.Pool({ connectionString: url, max, statement_timeout: 15_000, connectionTimeoutMillis: 10_000 });
+export function connect(url: string, max = 10): Db {
+  const pool = new pg.Pool({ connectionString: url, max, statement_timeout: 15_000, connectionTimeoutMillis: 10_000 });
+  // A waiting connection that drops must not stop the process. The pool opens a new one when it needs to.
+  pool.on('error', (e) => console.error(`database connection lost: ${e.message}`));
+  return pool;
+}
 
 export async function transaction<T>(db: Db, run: (q: Queryable) => Promise<T>): Promise<T> {
   const client = await db.connect();

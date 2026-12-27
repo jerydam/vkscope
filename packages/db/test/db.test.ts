@@ -65,6 +65,11 @@ describe('history', () => {
       [['groth16-verifier', 'ultrahonk-verifier', 'risc0-verifier']],
     );
     expect(rows[0]).toEqual({ n: 29 });
+    // The page must show when the data was read, not when it was imported.
+    const seen = await db.query('select distinct checked_at from public.contracts');
+    expect(seen.rows).toEqual([{ checked_at: new Date(census.takenAt) }]);
+    const named = await db.query(`select count(*) n from public.contracts where source_repo like 'github:%'`);
+    expect(Number(named.rows[0]!.n)).toBeGreaterThan(4);
   });
   it('records each kind of change with its ledger range', async () => {
     expect(await observe(100)).toEqual(['first-seen']);

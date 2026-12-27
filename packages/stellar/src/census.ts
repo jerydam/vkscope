@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { StrKey, xdr } from '@stellar/stellar-sdk';
@@ -32,6 +33,8 @@ export interface CensusRow {
 export interface Census {
   network: Network;
   ledger: number;
+  /** When the archive state was fetched. The ledger closed shortly before. */
+  takenAt: string;
   coverage: {
     records: number;
     wasmHashes: number;
@@ -230,6 +233,7 @@ export async function runCensus(
   return {
     network,
     ledger,
+    takenAt: statSync(join(dir, 'has.json')).mtime.toISOString(),
     coverage: {
       records,
       wasmHashes: code.size,

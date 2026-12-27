@@ -24,12 +24,17 @@ const EVENT = `e.id, e.network, e.contract_id as contract, e.kind, e.before, e.a
 export async function runAlerts(db: Db, options: AlertOptions): Promise<number> {
   let done = 0;
   for (;;) {
-    const job = await take<Record<string, unknown>>(db, ['fan-out', 'deliver', 'notify-review'], 60);
+    const job = await take<Record<string, unknown>>(
+      db,
+      ['fan-out', 'deliver', 'notify-review', 'notify-correction'],
+      60,
+    );
     if (!job) return done;
     try {
       if (job.kind === 'fan-out') await fanOut(db, job);
       else if (job.kind === 'deliver') await deliver(db, job, options);
-      else await announceReview(job, options);
+      else if (job.kind === 'notify-review') await announceReview(job, options);
+      else await announceCorrection(db, job, options);
       await finish(db, job);
       done++;
     } catch (e) {
@@ -104,5 +109,21 @@ async function announceReview(job: Job<Record<string, unknown>>, o: AlertOptions
     subject: 'A contract needs private review',
     text: 'A check found a possible serious problem on mainnet. The public page says "under review".\n\nRun this on the server to read it:\n\nnode apps/indexer/dist/main.js reviews\n\nDo not publish it. Follow SECURITY.md.',
     idempotencyKey: `review-${job.id}`,
+  });
+}
+
+async function announceCorrection(db: Db, job: Job<Record<string, unknown>>, o: AlertOptions) {
+  if (!o.reviewEmail) throw new Error('REVIEW_EMAIL is not set');
+  const { rows } = await db.query<{ network: string; contract_id: string; message: string; contact: string }>(
+    'select network, contract_id, message, contact from private.corrections where id = $1',
+    [job.payload['id']],
+  );
+  const c = rows[0];
+  if (!c) return;
+  await o.email({
+    to: o.reviewEmail,
+    subject: `Correction for ${c.contract_id.slice(0, 8)}… on ${c.network}`,
+    text: `Contract: ${c.contract_id} (${c.network})\nContact: ${c.contact}\n\n${c.message}\n\nWritten by a visitor. Check it before you act on it.`,
+    idempotencyKey: `correction-${job.id}`,
   });
 }
